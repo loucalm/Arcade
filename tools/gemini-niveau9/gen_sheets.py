@@ -1286,13 +1286,17 @@ def make_e_attaques():
         if xm == 14:
             bpx[x, 5] = BLACK
 
-    # 2. beam_warning: strip of 4 tiles of 16x4 = 64x4, thin red dashes, 8 px on, 8 px off
-    warn = Image.new("RGBA", (64, 4), (0, 0, 0, 0))
+    # 2. beam_warning: strip of 4 tiles of 16x8 = 64x8, high-contrast red/white dashes with 1-px black guard rails
+    warn = Image.new("RGBA", (64, 8), (0, 0, 0, 0))
     wpx = warn.load()
     for x in range(64):
-        if (x % 16) < 8:
-            wpx[x, 1] = RED
+        if (x % 16) < 10:
+            wpx[x, 1] = BLACK
+            wpx[x, 6] = BLACK
             wpx[x, 2] = RED
+            wpx[x, 5] = RED
+            wpx[x, 3] = WHITE if (x % 16) in (2, 3, 4, 5, 6, 7) else RED
+            wpx[x, 4] = WHITE if (x % 16) in (2, 3, 4, 5, 6, 7) else RED
 
     # 3. beam_muzzle: 32x32, razor-sharp spike starburst where beam leaves mouth (white flare + red rim, rays pointing left)
     muzzle = Image.new("RGBA", (32, 32), (0, 0, 0, 0))
@@ -1355,47 +1359,72 @@ def make_e_attaques():
         for x in range(x0, x1 + 1):
             note_mask[y][x] = True
 
-    # Croche noire à frapper (34x34, 0,85 u : la taille de sa zone de frappe). En 16x16, elle faisait la moitié de sa
-    # zone et se perdait dans le décor (« quasiment invisibles », 27/11). Tête ovale penchée, hampe de 4 px, crochet
-    # courbe épais ; même dessin : corps noir, contour blanc de 1 px, œil rouge qui cligne.
-    NB = 34
+    # Croche noire à frapper (56x56, 1,40 u : bien plus grande que sa zone de frappe pour rester immédiatement
+    # lisible à 280 BPM, en vue 640 et en 2x2). Tête ovale penchée, hampe épaisse de 7 px, crochet courbe franc ;
+    # double contour (garde noire externe d'1 px + liseré blanc de 2 px) et grand œil rouge lumineux qui cligne.
+    NB = 56
     note_big = [[False] * NB for _ in range(NB)]
     tilt = math.radians(-22)
     for y in range(NB):
         for x in range(NB):
-            dx, dy = x + 0.5 - 12.0, y + 0.5 - 25.0
-            u = (dx * math.cos(tilt) + dy * math.sin(tilt)) / 8.6
-            v = (-dx * math.sin(tilt) + dy * math.cos(tilt)) / 6.2
+            dx, dy = x + 0.5 - 19.5, y + 0.5 - 41.0
+            u = (dx * math.cos(tilt) + dy * math.sin(tilt)) / 13.8
+            v = (-dx * math.sin(tilt) + dy * math.cos(tilt)) / 10.0
             if u * u + v * v <= 1.0:
                 note_big[y][x] = True
-    for y in range(3, 25):                                   # hampe, à droite de la tête
-        for x in range(17, 21):
+    for y in range(5, 41):                                   # hampe épaisse, à droite de la tête
+        for x in range(27, 34):
             note_big[y][x] = True
-    for k in range(41):                                      # crochet : courbe de Bézier épaissie
-        t = k / 40
-        bx = (1 - t) ** 2 * 19 + 2 * (1 - t) * t * 31 + t * t * 27
-        by = (1 - t) ** 2 * 4 + 2 * (1 - t) * t * 9 + t * t * 19
-        r = 2.6 - 1.1 * t
+    for k in range(61):                                      # crochet : courbe de Bézier épaissie
+        t = k / 60
+        bx = (1 - t) ** 2 * 30.5 + 2 * (1 - t) * t * 50.5 + t * t * 44.0
+        by = (1 - t) ** 2 * 6.5 + 2 * (1 - t) * t * 14.5 + t * t * 31.5
+        r = 4.2 - 1.9 * t
         for y in range(NB):
             for x in range(NB):
                 if (x + 0.5 - bx) ** 2 + (y + 0.5 - by) ** 2 <= r * r:
                     note_big[y][x] = True
 
     def make_note_black(eye_open):
-        im = outline_silhouette(note_big, NB, NB)
+        im = Image.new("RGBA", (NB, NB), (0, 0, 0, 0))
         npx = im.load()
-        # œil rouge dans la tête, reflet blanc en haut à gauche ; fermé : une fente
+        # Garde noire externe d'1 px (voisinage 8) pour trancher même sur un décor passé en blanc,
+        # puis liseré blanc franc de 2 px autour du corps d'encre noire.
+        for y in range(NB):
+            for x in range(NB):
+                if note_big[y][x]:
+                    d2 = any(
+                        nx < 0 or nx >= NB or ny < 0 or ny >= NB or not note_big[ny][nx]
+                        for nx in range(x - 2, x + 3)
+                        for ny in range(y - 2, y + 3)
+                        if abs(nx - x) + abs(ny - y) <= 2
+                    )
+                    npx[x, y] = WHITE if d2 else BLACK
+                else:
+                    near = any(
+                        0 <= nx < NB and 0 <= ny < NB and note_big[ny][nx]
+                        for nx in (x - 1, x, x + 1)
+                        for ny in (y - 1, y, y + 1)
+                    )
+                    if near:
+                        npx[x, y] = BLACK
+        # Grand œil rouge dans la tête, pupille fendue et reflet blanc en haut à gauche ; fermé : une fente vive
         if eye_open:
-            for y in (23, 24, 25):
-                for x in range(8, 14):
-                    npx[x, y] = RED
-            for x in range(9, 14):
-                npx[x, 26] = DARK_RED
-            npx[8, 23] = npx[9, 23] = WHITE
+            for y in range(37, 44):
+                for x in range(12, 25):
+                    dx = (x - 18.0) / 6.2
+                    dy = (y - 40.0) / 3.3
+                    if dx * dx + dy * dy <= 1.0:
+                        npx[x, y] = DARK_RED if y >= 42 else RED
+            for y in (39, 40, 41):
+                npx[18, y] = npx[19, y] = BLACK
+            for dy in (0, 1):
+                for dx in (0, 1):
+                    npx[14 + dx, 38 + dy] = WHITE
         else:
-            for x in range(8, 14):
-                npx[x, 25] = RED
-                npx[x, 26] = DARK_RED
+            for x in range(12, 25):
+                npx[x, 40] = WHITE if x in (14, 15) else RED
+                npx[x, 41] = DARK_RED
         return im
 
     def make_note_gold():

@@ -15,33 +15,51 @@ namespace Kenta.FX
     /// (événement `boss`), tire des lasers sur toute la largeur de l'écran (`laser`) et crache des notes noires (ennemis
     /// en vol de variante « note »). Visuel seulement : la collision du laser est dans PlayerController.CheckLasers.
     /// Chronologie, en temps de jeu (beats) :
-    ///   laser à b : annonce de b − 2 à b (yeux grands ouverts, pupilles en tête d'épingle, bouche qui hurle, tirets
-    ///   rouges qui clignotent à la hauteur du tir) ; tir de b à b + 0,3 (le faisceau traverse l'écran) ; brûle jusqu'à
-    ///   b + 0,3 + durée ; s'éteint en 0,2 temps.
+    ///   laser à b : annonce de b − 3,5 à b dans le calque des acteurs (ligne de visée constante + deux rails qui convergent
+    ///   sur b + badge « ! » à gauche près du héros avec chevron ▲ sauter / ▼ rester bas, toujours rouge vif même en
+    ///   négatif) ; tir de b à b + 0,3 (le faisceau traverse l'écran) ; brûle jusqu'à b + 0,3 + durée ; s'éteint en 0,2 temps.
+    ///   Pool de 4 emplacements : deux lasers rapprochés (2 temps d'écart) gardent chacun toute leur annonce sans se masquer.
     ///   note frappée à h : crachée à h − 3, elle vole de la bouche à sa place et y arrive à h − 1,2.
-    /// Rendu dans le calque monde, recalé chaque image sur la caméra (pixels entiers).
     /// </summary>
     [DefaultExecutionOrder(10)]   // après CameraRig (−50) : la caméra est déjà placée
     public class SourdineBoss : MonoBehaviour
     {
-        const int Order = 5;                        // devant le sol (0-4), derrière les ennemis (10) et les pièces (14) : un ennemi
-                                                    // qui arrive par la droite reste lisible quand il passe devant elle
+        const int Order = 5;                        // devant le sol (0-4), derrière les ennemis (10) et les pièces (14)
+        const int PoolSize = 4;                     // jusqu'à 4 lasers annoncés ou en feu simultanément
         const float EnterBeats = 4f;                // glisse depuis la droite
-        const float WarnBeats = 2f, FireBeats = LaserFire;
+        public const float WarnBeats = 3.5f;        // ~0,75 s à 280 BPM : temps de lecture confortable avant l'appui sur b
+        const float FireBeats = LaserFire;
         const float LaserFire = PlayerController.LaserStart;
         const float NoteSpit = 3f, NoteArrive = 1.2f;
         const float LowLaserY = 0.2f, HighLaserY = 1.5f;   // centre du faisceau au-dessus du sol (bas : aux pieds ; haut : à la tête)
-        // vol (corps flottant) : centre du corps au-dessus du sol, à l'écart du bord droit ; annonce d'un tir en 1 temps
+        // vol (corps flottant) : centre du corps au-dessus du sol, à l'écart du bord droit
         const float HoverHeight = 3.4f, HoverAmp = 0.7f, HoverPeriod = 8f, EdgeGap = 2.6f;
         const float LowLaserRoot = 1.5f, HighLaserRoot = 2.3f;   // centre du corps pour un tir bas / haut (bouche à hauteur)
         const float SwoopBeats = 2.5f, SlainBeats = 3f;           // piqué vers le dernier coup ; moitiés qui s'écartent
         static readonly Vector2 FloatEyeL = new(-1.1f, 0.6f), FloatEyeR = new(1.1f, 0.6f);
         const float FloatMouthTop = -0.1f;                          // haut de la bouche, depuis le centre du corps
 
+        static readonly Color WarnRed = new(1f, 0.16f, 0.29f, 1f);
+        static readonly Color WarnHot = new(1f, 0.92f, 0.94f, 1f);
+        static readonly Color JumpTint = new(1f, 0.92f, 0.28f, 1f);
+        static readonly Color StayTint = new(0.45f, 0.95f, 1f, 1f);
+
+        struct LaserSlot
+        {
+            public Transform warnRoot, badgeRoot, chevronRoot, beamRoot;
+            public SpriteRenderer corridor, centerLine, railTop, railBottom, charge;
+            public SpriteRenderer badgeFill;
+            public SpriteRenderer[] chevronPx;
+            public SpriteRenderer beamSr, muzzleSr;
+            public double lastShookBeat;
+        }
+
         LevelBuilder level;
         SourdineSprites art;
-        Transform root, beam, warn;
-        SpriteRenderer body, mouth, muzzle, beamSr, warnSr, halfTop, halfBottom;
+        Sprite pixelSprite;
+        Transform root;
+        SpriteRenderer body, mouth, halfTop, halfBottom;
+        readonly LaserSlot[] slots = new LaserSlot[PoolSize];
         bool floating, slain;
         double slainBeat;
         Vector3 slainPos;
@@ -57,13 +75,14 @@ namespace Kenta.FX
         {
             bool needed = builder.BossEvents.Count > 0 || builder.Lasers.Count > 0 || builder.Notes.Count > 0 || builder.BossTarget != null;
             var art = builder.Theme != null ? builder.Theme.sourdine : null;
+            var px = builder.Theme != null ? builder.Theme.pixel : null;
             if (Instance == null)
             {
                 if (!needed || art == null || art.body == null) return;
                 var go = new GameObject("Sourdine");
                 go.transform.SetParent(parent, false);
                 Instance = go.AddComponent<SourdineBoss>();
-                Instance.Build(art);
+                Instance.Build(art, px);
             }
             Instance.level = builder;
             Instance.ResetSlain();
@@ -80,9 +99,10 @@ namespace Kenta.FX
             if (Instance == this) Instance = null;
         }
 
-        SpriteRenderer Part(string name, Transform parent, Sprite sprite, Vector2 pos, int order)
+        SpriteRenderer Part(string name, Transform parent, Sprite sprite, Vector2 pos, int order, int layer = 0)
         {
             var go = new GameObject(name);
+            go.layer = layer;
             go.transform.SetParent(parent, false);
             go.transform.localPosition = pos;
             var sr = go.AddComponent<SpriteRenderer>();
@@ -91,9 +111,20 @@ namespace Kenta.FX
             return sr;
         }
 
-        void Build(SourdineSprites s)
+        SpriteRenderer Box(string name, Transform parent, Color color, Vector2 pos, Vector2 sizePx, int order, int layer)
+        {
+            var sr = Part(name, parent, pixelSprite, pos, order, layer);
+            sr.color = color;
+            sr.transform.localScale = new Vector3(sizePx.x, sizePx.y, 1f);
+            return sr;
+        }
+
+        void Build(SourdineSprites s, Sprite px)
         {
             art = s;
+            pixelSprite = px;
+            int actorsLayer = Mathf.Max(0, LayerMask.NameToLayer("Actors"));
+
             root = new GameObject("Body").transform;
             root.SetParent(transform, false);
             floating = s.floatBody != null;
@@ -108,19 +139,78 @@ namespace Kenta.FX
             pupils[1] = Part("PupilR", eyes[1].transform, p1, Vector2.zero, 2);
             mouth = Part("Mouth", root, s.mouths != null && s.mouths.Length > 0 ? s.mouths[0] : null, Mouth, 1);
 
-            warn = new GameObject("BeamWarning").transform;
-            warn.SetParent(transform, false);
-            warnSr = Part("Line", warn, s.beamWarning, Vector2.zero, 3);
-            warnSr.drawMode = SpriteDrawMode.Tiled;
-            beam = new GameObject("Beam").transform;
-            beam.SetParent(transform, false);
-            beamSr = Part("Ray", beam, s.beam, Vector2.zero, 4);
-            beamSr.drawMode = SpriteDrawMode.Tiled;
-            muzzle = Part("Muzzle", beam, s.muzzle, Vector2.zero, 5);
+            for (int i = 0; i < PoolSize; i++)
+                slots[i] = BuildLaserSlot(i, s, actorsLayer);
+
             halfTop = Part("HalfTop", transform, s.halfTop, Vector2.zero, 6);
             halfBottom = Part("HalfBottom", transform, s.halfBottom, Vector2.zero, 6);
             halfTop.gameObject.SetActive(false);
             halfBottom.gameObject.SetActive(false);
+        }
+
+        LaserSlot BuildLaserSlot(int index, SourdineSprites s, int actorsLayer)
+        {
+            var slot = new LaserSlot { lastShookBeat = -999.0 };
+
+            // Annonce dans le calque des acteurs (derrière le héros et les pièces, devant tout le monde) :
+            // reste rouge franc / blanc même pendant fx_invert et la corruption du monde.
+            var wRoot = new GameObject($"LaserWarn_{index}");
+            wRoot.layer = actorsLayer;
+            wRoot.transform.SetParent(transform, false);
+            slot.warnRoot = wRoot.transform;
+
+            if (pixelSprite != null)
+            {
+                slot.corridor = Box("Corridor", slot.warnRoot, new Color(0.08f, 0.01f, 0.03f, 0.35f), Vector2.zero, new Vector2(1f, 12f), 1, actorsLayer);
+                slot.railTop = Box("RailTop", slot.warnRoot, WarnRed, Vector2.zero, new Vector2(1f, 2f), 2, actorsLayer);
+                slot.railBottom = Box("RailBottom", slot.warnRoot, WarnRed, Vector2.zero, new Vector2(1f, 2f), 2, actorsLayer);
+            }
+
+            slot.centerLine = Part("CenterLine", slot.warnRoot, s.beamWarning, Vector2.zero, 3, actorsLayer);
+            slot.centerLine.drawMode = SpriteDrawMode.Tiled;
+            slot.charge = Part("Charge", slot.warnRoot, s.muzzle, Vector2.zero, 4, actorsLayer);
+
+            // Badge d'alerte « ! » placé côté gauche (colonne du héros) à la hauteur exacte du tir + chevron directionnel
+            if (pixelSprite != null)
+            {
+                var badgeGo = new GameObject("Badge");
+                badgeGo.layer = actorsLayer;
+                badgeGo.transform.SetParent(slot.warnRoot, false);
+                slot.badgeRoot = badgeGo.transform;
+
+                Box("RimBlack", slot.badgeRoot, Color.black, Vector2.zero, new Vector2(16f, 16f), 4, actorsLayer);
+                Box("RimWhite", slot.badgeRoot, Color.white, Vector2.zero, new Vector2(14f, 14f), 5, actorsLayer);
+                slot.badgeFill = Box("Fill", slot.badgeRoot, WarnRed, Vector2.zero, new Vector2(12f, 12f), 6, actorsLayer);
+                // Point d'exclamation « ! » en pixels entiers (barre 2×6 + point 2×2)
+                Box("BangBar", slot.badgeRoot, Color.white, new Vector2(0f, 2f / PixelScreen.Ppu), new Vector2(2f, 6f), 7, actorsLayer);
+                Box("BangDot", slot.badgeRoot, Color.white, new Vector2(0f, -4f / PixelScreen.Ppu), new Vector2(2f, 2f), 7, actorsLayer);
+
+                // Chevron de consigne (▲ sauter au-dessus du badge pour laser bas ; ▼ rester en bas pour laser haut)
+                var chevGo = new GameObject("Chevron");
+                chevGo.layer = actorsLayer;
+                chevGo.transform.SetParent(slot.badgeRoot, false);
+                slot.chevronRoot = chevGo.transform;
+                slot.chevronPx = new SpriteRenderer[6];
+                // 3 marches × (contour noir + cœur lumineux)
+                for (int k = 0; k < 3; k++)
+                {
+                    slot.chevronPx[k * 2] = Box($"ChevRim_{k}", slot.chevronRoot, Color.black, Vector2.zero, new Vector2(6f - k * 2f + 2f, 4f), 5, actorsLayer);
+                    slot.chevronPx[k * 2 + 1] = Box($"Chev_{k}", slot.chevronRoot, Color.white, Vector2.zero, new Vector2(6f - k * 2f, 2f), 6, actorsLayer);
+                }
+            }
+
+            // Faisceau actif (aussi dans le calque des acteurs pour garder son rouge incandescent sous fx_invert)
+            var bRoot = new GameObject($"LaserBeam_{index}");
+            bRoot.layer = actorsLayer;
+            bRoot.transform.SetParent(transform, false);
+            slot.beamRoot = bRoot.transform;
+            slot.beamSr = Part("Ray", slot.beamRoot, s.beam, Vector2.zero, 6, actorsLayer);
+            slot.beamSr.drawMode = SpriteDrawMode.Tiled;
+            slot.muzzleSr = Part("Muzzle", slot.beamRoot, s.muzzle, Vector2.zero, 7, actorsLayer);
+
+            wRoot.SetActive(false);
+            bRoot.SetActive(false);
+            return slot;
         }
 
         void ResetSlain()
@@ -128,6 +218,12 @@ namespace Kenta.FX
             slain = false;
             if (halfTop != null) halfTop.gameObject.SetActive(false);
             if (halfBottom != null) halfBottom.gameObject.SetActive(false);
+            for (int i = 0; i < PoolSize; i++)
+            {
+                if (slots[i].warnRoot != null) slots[i].warnRoot.gameObject.SetActive(false);
+                if (slots[i].beamRoot != null) slots[i].beamRoot.gameObject.SetActive(false);
+                slots[i].lastShookBeat = -999.0;
+            }
         }
 
         static float Smooth(float t)
@@ -136,16 +232,8 @@ namespace Kenta.FX
             return t * t * (3f - 2f * t);
         }
 
-        /// <summary>Poids d'un laser dans le vol : 0 → 1 pendant le temps qui précède l'annonce, 1 jusqu'à la fin du tir,
-        /// puis retour en 1 temps.</summary>
-        static float LaserWeight(double beat, ChartEvent l)
-        {
-            float len = l.@params != null && l.@params.length > 0 ? l.@params.length : PlayerController.LaserLength;
-            float t = (float)(beat - l.beat);
-            float end = LaserFire + len;
-            if (t < -WarnBeats || t > end + 1f) return 0f;
-            return t < end ? Smooth((t + WarnBeats) / 1f) : 1f - Smooth(t - end);
-        }
+        static float LaserDuration(ChartEvent l) =>
+            l.@params != null && l.@params.length > 0 ? l.@params.length : PlayerController.LaserLength;
 
         static float Snap(float v) => Mathf.Round(v * PixelScreen.Ppu) / PixelScreen.Ppu;
 
@@ -168,7 +256,7 @@ namespace Kenta.FX
             var rig = CameraRig.Instance;
             var screen = PixelScreen.Instance;
             if (level == null || rig == null || screen == null || Conductor.Instance == null) return;
-            if (art == null || root == null || body == null || beamSr == null || warnSr == null) return;   // scripts rechargés en pleine partie (Play mode) : objets créés à l'exécution perdus, pas d'erreur à chaque image
+            if (art == null || root == null || body == null || slots[0].beamSr == null || slots[0].centerLine == null) return;
             double beat = Conductor.Instance.SongBeat;
             Vector2 view = screen.ViewUnits;
             Vector3 cam = rig.transform.position;
@@ -184,22 +272,33 @@ namespace Kenta.FX
             {
                 UpdateSlain(beat);
                 root.gameObject.SetActive(false);
-                warn.gameObject.SetActive(false);
-                beam.gameObject.SetActive(false);
+                for (int i = 0; i < PoolSize; i++)
+                {
+                    slots[i].warnRoot.gameObject.SetActive(false);
+                    slots[i].beamRoot.gameObject.SetActive(false);
+                }
                 return;
             }
             root.gameObject.SetActive(presence > 0f || (target != null && beat >= target.beat - SwoopBeats - 0.5));
             float bx, by;
             if (floating)
             {
-                // flotte à droite, monte et descend ; avant un tir, glisse à la hauteur du laser (son vol l'annonce)
+                // flotte à droite, monte et descend ; avant un tir, glisse à la hauteur du prochain laser imminent
                 bx = right - EdgeGap + (1f - presence) * 6.5f;
                 by = ground + HoverHeight + HoverAmp * Mathf.Sin((float)(beat * 2.0 * Mathf.PI / HoverPeriod));
-                foreach (var l in level.Lasers)
+                ChartEvent aimLaser = null;
+                for (int i = 0; i < level.Lasers.Count; i++)
                 {
-                    if (l.beat - beat > WarnBeats + 1f) break;
-                    float w = LaserWeight(beat, l);
-                    if (w > 0f) by = Mathf.Lerp(by, ground + (l.lane == 1 ? HighLaserRoot : LowLaserRoot), w);
+                    var l = level.Lasers[i];
+                    float t = (float)(beat - l.beat);
+                    if (t < -WarnBeats) break;
+                    if (t <= LaserFire + LaserDuration(l)) { aimLaser = l; break; }
+                }
+                if (aimLaser != null)
+                {
+                    float t = (float)(beat - aimLaser.beat);
+                    float w = Smooth((t + WarnBeats) / 1.2f);
+                    by = Mathf.Lerp(by, ground + (aimLaser.lane == 1 ? HighLaserRoot : LowLaserRoot), w);
                 }
                 if (target != null && beat >= target.beat - SwoopBeats - 0.5)
                 {
@@ -218,18 +317,41 @@ namespace Kenta.FX
             }
             root.position = new Vector3(Snap(bx), Snap(by), 0f);
 
-            // le laser le plus proche : annonce, tir, brûlure
-            ChartEvent laser = null;
-            float laserT = float.NegativeInfinity;
-            foreach (var l in level.Lasers)
+            // Mise à jour indépendante de tous les lasers actifs dans la fenêtre [-WarnBeats, FireBeats + len + 0,2]
+            float muzzleX = floating ? root.position.x - 1.4f : bx - 4.6f;
+            bool anyWarning = false, anyFiring = false;
+            int used = 0;
+            if (presence > 0.35f)
             {
-                float len = l.@params != null && l.@params.length > 0 ? l.@params.length : PlayerController.LaserLength;
-                float t = (float)(beat - l.beat);
-                if (t < -WarnBeats) break;
-                if (t <= FireBeats + len + 0.2f) { laser = l; laserT = t; break; }
+                for (int i = 0; i < level.Lasers.Count && used < PoolSize; i++)
+                {
+                    var l = level.Lasers[i];
+                    float t = (float)(beat - l.beat);
+                    if (t < -WarnBeats) break;
+                    float len = LaserDuration(l);
+                    if (t > FireBeats + len + 0.2f) continue;
+
+                    ref var slot = ref slots[used++];
+                    float ly = Snap(ground + (l.lane == 1 ? HighLaserY : LowLaserY));
+                    if (t < 0f)
+                    {
+                        anyWarning = true;
+                        slot.beamRoot.gameObject.SetActive(false);
+                        UpdateLaserWarning(ref slot, l.lane == 1, t, beat, left, muzzleX, view.x, ly);
+                    }
+                    else
+                    {
+                        anyFiring = true;
+                        slot.warnRoot.gameObject.SetActive(false);
+                        UpdateLaserBeam(ref slot, l, t, len, left, muzzleX, ly, rig);
+                    }
+                }
             }
-            bool warning = laser != null && laserT < 0f;
-            bool firing = laser != null && laserT >= 0f;
+            for (int i = used; i < PoolSize; i++)
+            {
+                slots[i].warnRoot.gameObject.SetActive(false);
+                slots[i].beamRoot.gameObject.SetActive(false);
+            }
 
             // visage : yeux, pupilles qui suivent le héros, bouche
             bool spitting = false;
@@ -239,9 +361,9 @@ namespace Kenta.FX
                     float t = (float)(beat - (level.Notes[i].beat - NoteSpit));
                     if (t >= 0f && t < 0.6f) spitting = true;
                 }
-            int eye = warning || firing ? 3 : BlinkFrame(beat);
-            int pupil = warning || firing ? 2 : 1;
-            int mouthFrame = warning || firing ? 2 : spitting ? 1 : 0;
+            int eye = anyWarning || anyFiring ? 3 : BlinkFrame(beat);
+            int pupil = anyWarning || anyFiring ? 2 : 1;
+            int mouthFrame = anyWarning || anyFiring ? 2 : spitting ? 1 : 0;
             for (int i = 0; i < 2; i++)
             {
                 eyes[i].sprite = Pick(art.eyes, eye);
@@ -259,31 +381,6 @@ namespace Kenta.FX
             if (floating && mouth.sprite != null)                           // bouche accrochée par le haut (hauteurs différentes)
                 mouth.transform.localPosition = new Vector3(0f, Snap(FloatMouthTop - mouth.sprite.rect.height / 80f), 0f);
 
-            // laser : la hauteur du tir est celle du sol sous le héros ; il part de la bouche
-            float ly = laser != null ? Snap(ground + (laser.lane == 1 ? HighLaserY : LowLaserY)) : 0f;
-            float muzzleX = floating ? root.position.x - 1.4f : bx - 4.6f;
-            warn.gameObject.SetActive(warning && presence > 0.5f && Mathf.Repeat((float)beat * 4f, 1f) < 0.6f);
-            if (warn.gameObject.activeSelf)
-            {
-                float w = Mathf.Max(0.1f, muzzleX - left);
-                warn.position = new Vector3(Snap(left + w * 0.5f), ly, 0f);
-                warnSr.size = new Vector2(Snap(w), art.beamWarning.rect.height / PixelScreen.Ppu);
-            }
-            bool showBeam = firing && presence > 0.5f;
-            beam.gameObject.SetActive(showBeam);
-            if (showBeam)
-            {
-                float len = laser.@params != null && laser.@params.length > 0 ? laser.@params.length : PlayerController.LaserLength;
-                float reach = Mathf.Clamp01(laserT / FireBeats);                    // le faisceau traverse l'écran
-                float fade = laserT > FireBeats + len ? 1f - (laserT - FireBeats - len) / 0.2f : 1f;
-                float w = Snap(Mathf.Max(0.1f, (muzzleX - left) * reach));
-                beam.position = new Vector3(Snap(muzzleX - w * 0.5f), ly, 0f);
-                beamSr.size = new Vector2(w, art.beam.rect.height / PixelScreen.Ppu);
-                beamSr.color = new Color(1f, 1f, 1f, Mathf.Clamp01(fade));
-                muzzle.transform.position = new Vector3(Snap(muzzleX), ly, 0f);
-                if (laserT < 0.05f) rig.Shake(0.12f, 0.15f);
-            }
-
             // notes noires : crachées par la bouche, elles volent jusqu'à leur place
             if (noteTargets != null)
             {
@@ -298,6 +395,95 @@ namespace Kenta.FX
                     if (t > 0f && t < 1f) p.y += Mathf.Sin(Mathf.Clamp01(t) * Mathf.PI) * 0.8f;   // en cloche
                     o.view.transform.position = new Vector3(Snap(p.x), Snap(p.y), 0f);
                 }
+            }
+        }
+
+        void UpdateLaserWarning(ref LaserSlot slot, bool high, float t, double beat, float left, float muzzleX, float viewW, float ly)
+        {
+            slot.warnRoot.gameObject.SetActive(true);
+            slot.warnRoot.position = Vector3.zero;
+
+            float progress = Mathf.Clamp01(1f + t / WarnBeats);             // 0 au début de l'annonce → 1 pile sur le temps d'action
+            bool imminent = t >= -0.6f;                                     // dernière ligne droite avant l'appui
+            float pulse = 0.78f + 0.22f * Mathf.Sin((float)beat * Mathf.PI * 6f);
+            float w = Snap(Mathf.Max(0.2f, muzzleX - left));
+            float cx = Snap(left + w * 0.5f);
+            float wPx = w * PixelScreen.Ppu;
+
+            // Couloir sombre + ligne centrale pointillée toujours visible (jamais éteinte)
+            if (slot.corridor != null)
+            {
+                slot.corridor.transform.position = new Vector3(cx, ly, 0f);
+                slot.corridor.transform.localScale = new Vector3(wPx, 12f, 1f);
+                slot.corridor.color = new Color(0.06f, 0.01f, 0.02f, Mathf.Lerp(0.22f, 0.48f, progress));
+            }
+
+            slot.centerLine.transform.position = new Vector3(cx, ly, 0f);
+            slot.centerLine.size = new Vector2(w, art.beamWarning.rect.height / PixelScreen.Ppu);
+            Color lineCol = imminent ? Color.Lerp(WarnRed, WarnHot, Mathf.Clamp01((t + 0.6f) / 0.6f)) : WarnRed;
+            lineCol.a = Mathf.Lerp(0.72f, 1f, progress) * pulse;
+            slot.centerLine.color = lineCol;
+
+            // Deux rails horizontaux qui se resserrent sur ly à t = 0 (repère visuel exact du moment où sauter)
+            if (slot.railTop != null && slot.railBottom != null)
+            {
+                float spread = Snap(Mathf.Lerp(0.38f, 0.05f, progress * progress));
+                Color railCol = imminent ? WarnHot : WarnRed;
+                railCol.a = Mathf.Lerp(0.45f, 0.98f, progress);
+                slot.railTop.transform.position = new Vector3(cx, Snap(ly + spread), 0f);
+                slot.railBottom.transform.position = new Vector3(cx, Snap(ly - spread), 0f);
+                slot.railTop.transform.localScale = new Vector3(wPx, imminent ? 3f : 2f, 1f);
+                slot.railBottom.transform.localScale = new Vector3(wPx, imminent ? 3f : 2f, 1f);
+                slot.railTop.color = railCol;
+                slot.railBottom.color = railCol;
+            }
+
+            // Boule d'énergie qui s'intensifie à la bouche de la Sourdine
+            if (slot.charge != null)
+            {
+                slot.charge.transform.position = new Vector3(Snap(muzzleX), ly, 0f);
+                slot.charge.color = new Color(1f, imminent ? 0.95f : 0.45f, imminent ? 0.95f : 0.55f, Mathf.Lerp(0.35f, 1f, progress));
+            }
+
+            // Badge « ! » côté gauche (près de la colonne du héros, sans le couvrir) + chevron directionnel
+            if (slot.badgeRoot != null)
+            {
+                float badgeX = Snap(left + Mathf.Min(1.6f, viewW * 0.11f));
+                slot.badgeRoot.position = new Vector3(badgeX, ly, 0f);
+                slot.badgeFill.color = imminent ? Color.Lerp(WarnRed, Color.white, 0.45f) : WarnRed;
+
+                // Laser bas (high == false) : chevron ▲ jaune au-dessus (« saute ! »)
+                // Laser haut (high == true) : chevron ▼ cyan en dessous (« reste au sol ! »)
+                float dir = high ? -1f : 1f;
+                float bob = Snap(dir * (0.30f + 0.05f * Mathf.Abs(Mathf.Sin((float)beat * Mathf.PI * 4f))));
+                slot.chevronRoot.localPosition = new Vector3(0f, bob, 0f);
+                Color chevCol = high ? StayTint : JumpTint;
+                for (int k = 0; k < 3; k++)
+                {
+                    float py = dir * (k * 2f) / PixelScreen.Ppu;
+                    slot.chevronPx[k * 2].transform.localPosition = new Vector3(0f, py, 0f);
+                    slot.chevronPx[k * 2 + 1].transform.localPosition = new Vector3(0f, py, 0f);
+                    slot.chevronPx[k * 2 + 1].color = chevCol;
+                }
+            }
+        }
+
+        void UpdateLaserBeam(ref LaserSlot slot, ChartEvent laser, float laserT, float len, float left, float muzzleX, float ly, CameraRig rig)
+        {
+            slot.beamRoot.gameObject.SetActive(true);
+            slot.beamRoot.position = Vector3.zero;
+            float reach = Mathf.Clamp01(laserT / FireBeats);                    // le faisceau traverse l'écran
+            float fade = laserT > FireBeats + len ? 1f - (laserT - FireBeats - len) / 0.2f : 1f;
+            float w = Snap(Mathf.Max(0.1f, (muzzleX - left) * reach));
+            slot.beamSr.transform.position = new Vector3(Snap(muzzleX - w * 0.5f), ly, 0f);
+            slot.beamSr.size = new Vector2(w, art.beam.rect.height / PixelScreen.Ppu);
+            slot.beamSr.color = new Color(1f, 1f, 1f, Mathf.Clamp01(fade));
+            slot.muzzleSr.transform.position = new Vector3(Snap(muzzleX), ly, 0f);
+            slot.muzzleSr.color = new Color(1f, 1f, 1f, Mathf.Clamp01(fade));
+            if (laserT < 0.06f && System.Math.Abs(slot.lastShookBeat - laser.beat) > 0.01)
+            {
+                slot.lastShookBeat = laser.beat;
+                rig.Shake(0.12f, 0.15f);
             }
         }
 

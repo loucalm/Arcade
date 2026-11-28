@@ -1250,13 +1250,17 @@ namespace Kenta.Level
             return t.gameObject;
         }
 
-        /// <summary>Note noire de la Sourdine : deux images (œil ouvert, fermé) ; FX/SourdineBoss la fait voler depuis la bouche.</summary>
+        /// <summary>Note noire de la Sourdine : deux images (œil ouvert, fermé) dans le calque des acteurs (reste noire à
+        /// œil rouge vif même quand le monde passe en négatif) ; FX/SourdineBoss la fait voler depuis la bouche.</summary>
         GameObject MakeNote(Vector2 pos)
         {
             var t = Group("Note", pos);
-            var sr = Spr(t, "Sprite", theme.sourdine.noteBlack[0], new Vector2(0f, 0.45f), 12);
+            var s0 = theme.sourdine.noteBlack[0];
+            float scale = s0 != null && s0.rect.width < 40f ? Mathf.Max(1f, Mathf.Round(56f / s0.rect.width)) : 1f;
+            var sr = Spr(t, "Sprite", s0, new Vector2(0f, 0.6f), 12, scale);
             if (theme.sourdine.noteBlack.Length > 1)
                 sr.gameObject.AddComponent<SpriteCycle>().Setup(theme.sourdine.noteBlack, 4f);
+            SetLayerRecursive(t.gameObject, ActorsLayer);
             return t.gameObject;
         }
 
