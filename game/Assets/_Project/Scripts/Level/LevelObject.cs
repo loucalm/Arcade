@@ -28,6 +28,8 @@ namespace Kenta.Level
         /// <summary>Pièce : note jouée (demi-tons par rapport au la du son de pièce), si hasNote.</summary>
         public bool hasNote;
         public int note;
+        /// <summary>Volume de la note (0…1, celui du morceau à ce temps) ; 0 = plein.</summary>
+        public float noteGain;
         /// <summary>Plan : 0 = premier plan, 1 = arrière-plan (on n'y touche que ce qui est sur le même plan que le héros).</summary>
         public int plane;
         /// <summary>Tremplin : plan où il envoie (−1 = le même).</summary>

@@ -27,6 +27,7 @@ from PIL import Image
 
 from stabilize import stabilize_hero  # même dossier : cycles recalés (tête, pieds), voir stabilize.py
 from run_legs import HEROES as RUN_LEGS, run_frames  # course : jambes dessinées par code sur une vraie foulée
+from run_motion import add_run_motion  # course : traînée des jambes et traits de vitesse (comme la traînée du katana)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -1463,6 +1464,7 @@ def main():
     ap.add_argument("--anchors", default=ANCHORS_PATH)
     ap.add_argument("--preview", default=None)
     ap.add_argument("--no-stabilize", action="store_true", help="garder les cycles tels que découpés (sans stabilize.py)")
+    ap.add_argument("--no-motion", action="store_true", help="course sans traînée ni traits de vitesse (run_motion.py)")
     ap.add_argument("--legs", action="store_true",
                     help="course de secours : jambes dessinées par code (run_legs.py) ; le style des héros s'y perd (29/11)")
     args = ap.parse_args()
@@ -1483,6 +1485,8 @@ def main():
             cfg = RUN_LEGS[hid]
             for k, im in enumerate(run_frames(frames[cfg["base"]], cfg)):
                 frames[f"run_{k}"] = im
+        if not args.no_motion:                   # flou de mouvement de la course, en dernier (ADR-051)
+            add_run_motion(frames)
     total = 0
     for hid, frames in all_heroes.items():
         save_hero(hid, frames, args.out)

@@ -331,6 +331,7 @@ FICHE = Fiche(
     analysis="n6_givre_analysis.json",
     build=build,
     zoom=480, zoom_wide=640, wide_on_refrains=True,
+    sfx="chip",                              # morceau 8-bit : pièces et ennemis en chiptune (ADR-051)
     scale=(0, 3, 5, 7, 10),                     # do mineur pentatonique
     mechanics=ALL - {"laser", "speed_change"},
     margin_ms=100.0,

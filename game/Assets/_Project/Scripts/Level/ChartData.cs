@@ -22,6 +22,8 @@ namespace Kenta.Level
         /// <summary>lum_at : la pièce joue une note (demi-tons par rapport au son de pièce, un la).</summary>
         public bool hasNote;
         public int note;
+        /// <summary>lum_at, enemy : volume du son (0…1) qui suit celui du morceau à ce temps ; 0 = plein (ADR-051).</summary>
+        public float vol;
         /// <summary>screen_split : nombre de copies de l'image (1, 2, 5 ou 9).</summary>
         public int copies;
         /// <summary>vine : hauteur des pieds au lâcher (la prise est à `height`) et creux du balancier (u).</summary>
@@ -57,6 +59,8 @@ namespace Kenta.Level
         public float offsetMs;
         public int beatsPerBar = 4;
         public float runSpeed = 8f;
+        /// <summary>Timbre des pièces et des ennemis : « chip » (morceau 8-bit) ou vide = kalimba (ADR-051).</summary>
+        public string sfx;
         public ChartSection[] sections;
         public ChartEvent[] events;
         /// <summary>

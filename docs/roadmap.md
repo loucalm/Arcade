@@ -44,6 +44,8 @@ existe déjà (carte « 10 ??? », chaînes, clé `unlock_n10`, ADR-046), pas so
 **Retours du 29/11 sans bloc (P1)**
 - [x] (2026-11-29, ADR-051 : nouvelles planches de course dessinées par Antigravity avec le guide de poses, phase en l'air gardée ; à juger en jeu) **Sprites de course toujours mauvais** (les 3 héros)
 - [ ] **P0** **Animations sur la même base** (retour du 29/11 : « pas propre ni pro ») : attente, accroupi, atterrissage, salto, frappe, chute des 3 héros, 9 planches (`tools/heros-v2/forge/BASE.md`, découpe prête dans `import.py`). Antigravity sans quota d'images jusqu'au 4/12 : Gemini à la main, ou relancer après le 4/12
+- [x] (2026-11-29, ADR-051) Course : traînée des jambes et traits de vitesse (« flou de mouvement comme la découpe du katana ») ; sons des pièces et ennemis par petits pas dans l'accord, au volume du morceau, en chiptune pour les morceaux 8-bit ; lasers : mèche du compte à rebours à la place du « ! », fenêtre ±97 ms
+- [ ] **P1** Boss de la Sourdine redessiné (Lucas n'y arrive pas avec Antigravity, qui n'a plus de quota d'images jusqu'au 4/12) : à reprendre (bloc 4)
 - [ ] **P1** Montée, descente et mur des 3 héros avec le même procédé (prompts « montée » et « descente » de `tools/heros-v2/forge/README.md`, Antigravity)
 - [x] (2026-11-29, ADR-051 : tube d'énergie dessiné, `tools/gen-portal.py`, flèches qui défilent dans le sens de la chute ; son dédié pas fait) **Affichage de la gravité moche** : passe visuelle sur le portail de gravité et le passage au plafond (portail dessiné par Gemini installé mais pas branché, `LevelBuilder.MakeGravityPortal` ; annonce du retournement, son dédié)
 

@@ -274,8 +274,9 @@ namespace Kenta.Level
                             plane = plane,
                             stomp = stomp,
                             airBeats = stomp ? (p.length > 0 ? p.length : 2f) : 0f,
-                            hasNote = enemy && p.hasNote,          // note de la mélodie, jouée quand on le tue (EnemyNote)
+                            hasNote = enemy && p.hasNote,          // note de l'accord, jouée quand on le tue (EnemyNote)
                             note = p.note,
+                            noteGain = p.vol,
                             bounds = enemy ? new Rect(cx - 0.4f, ey, 0.8f, 0.9f) : new Rect(cx - 0.45f, ey, 0.9f, 0.95f),
                         };
                         bool note = flying && p.variant == "note" && theme.sourdine != null && theme.sourdine.noteBlack != null
@@ -346,7 +347,7 @@ namespace Kenta.Level
                         // pièce à une hauteur absolue (arcs des tremplins, chutes)
                         float x = BeatToX(e.beat);
                         float ly = p.height;
-                        var o = new LevelObject { kind = LevelObjectKind.Lum, beat = e.beat, sequenceIndex = e.lane, hasNote = p.hasNote, note = p.note, plane = PlaneOf(e), bounds = new Rect(x - 0.3f, ly - 0.3f, 0.6f, 0.6f) };
+                        var o = new LevelObject { kind = LevelObjectKind.Lum, beat = e.beat, sequenceIndex = e.lane, hasNote = p.hasNote, note = p.note, noteGain = p.vol, plane = PlaneOf(e), bounds = new Rect(x - 0.3f, ly - 0.3f, 0.6f, 0.6f) };
                         o.view = MakeLum(new Vector2(x, ly));
                         if (o.plane == 1)
                         {

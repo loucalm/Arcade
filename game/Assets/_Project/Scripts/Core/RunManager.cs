@@ -221,6 +221,7 @@ namespace Kenta.Core
             song = songData;
             IsDemo = demo;
             Chart = ChartData.Parse(chart);
+            if (ActionSfx.Instance != null) ActionSfx.Instance.Chip = Chart.sfx == "chip";   // timbre accordé au morceau
             double songEndBeat = song.clip != null ? (song.clip.length - song.offsetSeconds) * song.bpm / 60.0 : 0;
             level.Build(Chart, song.bpm, biome, songEndBeat);
             Kenta.FX.SourdineBoss.Setup(level, level.transform.parent);   // le boss du niveau 9 (rien ailleurs)
@@ -493,7 +494,7 @@ namespace Kenta.Core
         {
             Lums++;                            // les pièces rapportent des points, mais seul le timing des actions fait le combo
             AddPoints(lumPoints * Multiplier);
-            if (lum.hasNote) ActionSfx.Instance?.LumNote(lum.note, lum.beat);      // sur le temps de la pièce
+            if (lum.hasNote) ActionSfx.Instance?.LumNote(lum.note, lum.beat, lum.noteGain);   // sur le temps de la pièce
             else ActionSfx.Instance?.Lum(lum.sequenceIndex);
             FxPool.Instance?.Burst(lum.bounds.center, new Color(1f, 0.82f, 0.23f), 8, 4f, 0.14f, 0.35f, 0f, 0f);
             if (lum.view != null)
@@ -509,7 +510,7 @@ namespace Kenta.Core
         public void OnEnemyKilled(LevelObject enemy, double actionBeat)
         {
             ScoreAction(enemy, actionBeat, enemyPoints);
-            if (enemy.hasNote) ActionSfx.Instance?.EnemyNote(enemy.note, enemy.beat);   // la mélodie du morceau, sur son temps
+            if (enemy.hasNote) ActionSfx.Instance?.EnemyNote(enemy.note, enemy.beat, enemy.noteGain);   // l'accord, sur son temps
             ActionSfx.Instance?.Kill(enemy.hasNote ? 0.45f : 1f);
             var biome = level.BiomeAt(enemy.beat);
             var color = biome != null ? biome.spark : Color.white;
@@ -561,7 +562,7 @@ namespace Kenta.Core
         public void OnEnemyStomped(LevelObject enemy)
         {
             ActionSfx.Instance?.Spring();               // un tremplin, pas une mort : « boing » de ressort (ADR-050)
-            if (enemy.hasNote) ActionSfx.Instance?.EnemyNote(enemy.note, enemy.beat);   // et sa note de la mélodie
+            if (enemy.hasNote) ActionSfx.Instance?.EnemyNote(enemy.note, enemy.beat, enemy.noteGain);   // et sa note
             var biome = level.BiomeAt(enemy.beat);
             FxPool.Instance?.Burst(new Vector2(enemy.bounds.center.x, enemy.bounds.yMax), biome != null ? biome.spark : Color.white, 18, 7f, 0.2f, 0.5f, 10f, 0.3f);
             CameraRig.Instance?.Punch(0.25f);

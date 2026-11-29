@@ -696,11 +696,11 @@ namespace Kenta.Player
         }
 
         // Laser de la Sourdine (même règle que tools/levelgen/engine.py) : il ne blesse que pendant un éclair court, de
-        // beat + 0,45 à beat + 0,55, au sommet d'un saut lancé sur le « ZAP » (temps du laser). Bas : les pieds doivent être
-        // à 0,2 u au moins au-dessus du sol ; haut : à 0,6 u au plus (on reste au sol). Avant le 29/11 (0,3 → 0,7 et
-        // 0,35 u), un saut de 0,21 s à 280 BPM ne passait qu'à ±51 ms près : 30 essais sans passer le 2e laser. Désormais
-        // ±89 ms (ADR-048).
-        public const float LaserStart = 0.45f, LaserLength = 0.1f, LaserLowClear = 0.2f, LaserHighClear = 0.6f;
+        // beat + 0,475 à beat + 0,525, au sommet d'un saut lancé sur le « ZAP » (temps du laser). Bas : les pieds doivent
+        // être à 0,12 u au moins au-dessus du sol ; haut : à 0,6 u au plus (on reste au sol). Avant le 29/11 (0,3 → 0,7 et
+        // 0,35 u), un saut de 0,21 s à 280 BPM ne passait qu'à ±51 ms près : 30 essais sans passer le 2e laser ; puis
+        // ±89 ms ; désormais ±97 ms (ADR-048 ; ±107 ms au plus, la durée d'un saut à ce tempo).
+        public const float LaserStart = 0.475f, LaserLength = 0.05f, LaserLowClear = 0.12f, LaserHighClear = 0.6f;
         int laserCursor;
         readonly LevelObject laserJudge = new() { kind = LevelObjectKind.Gap };
 

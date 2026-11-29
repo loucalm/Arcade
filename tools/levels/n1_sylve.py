@@ -120,6 +120,8 @@ FICHE = Fiche(
     analysis="n1_sylve_analysis.json",
     build=build,
     zoom=480, zoom_wide=480,                 # vue fixe : aucun changement de plan au niveau 1
+    sfx="chip",                              # morceau 8-bit : pièces et ennemis en chiptune (ADR-051)
+    coin_shift=-5,                           # registre une quarte plus bas : au-dessus de 784 Hz, le chiptune sonnait bizarre
     scale=(0, 3, 5, 7, 10),                  # do mineur pentatonique (do, mi♭, fa, sol, si♭) : la mélodie du morceau
     mechanics=frozenset({"gap", "wall", "step", "enemy"}),
     # le niveau le plus tolérant (ADR-035 ; 120 ms ailleurs). 180 ms était visé, mais un saut en retard plafonne vers

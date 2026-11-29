@@ -15,9 +15,10 @@ namespace Kenta.FX
     /// (événement `boss`), tire des lasers sur toute la largeur de l'écran (`laser`) et crache des notes noires (ennemis
     /// en vol de variante « note »). Visuel seulement : la collision du laser est dans PlayerController.CheckLasers.
     /// Chronologie, en temps de jeu (beats) :
-    ///   laser à b : annonce de b − 3,5 à b dans le calque des acteurs (ligne de visée constante + deux rails qui convergent
-    ///   sur b + badge « ! » à gauche près du héros avec chevron ▲ sauter / ▼ rester bas, toujours rouge vif même en
-    ///   négatif) ; tir de b à b + 0,3 (le faisceau traverse l'écran) ; brûle jusqu'à b + 0,3 + durée ; s'éteint en 0,2 temps.
+    ///   laser à b : annonce de b − WarnBeats à b dans le calque des acteurs (ligne de visée pointillée et mèche qui la
+    ///   parcourt de la bouche jusqu'au repère du héros, atteint pile sur b : l'instant où sauter ; toujours rouge vif
+    ///   même en négatif) ; tir à b (le faisceau traverse l'écran jusqu'à b + LaserStart) ; brûle LaserLength ; s'éteint
+    ///   en 0,2 temps.
     ///   Pool de 4 emplacements : deux lasers rapprochés (2 temps d'écart) gardent chacun toute leur annonce sans se masquer.
     ///   note frappée à h : crachée à h − 3, elle vole de la bouche à sa place et y arrive à h − 1,2.
     /// </summary>
@@ -46,15 +47,12 @@ namespace Kenta.FX
 
         static readonly Color WarnRed = new(1f, 0.16f, 0.29f, 1f);
         static readonly Color WarnHot = new(1f, 0.92f, 0.94f, 1f);
-        static readonly Color JumpTint = new(1f, 0.92f, 0.28f, 1f);
-        static readonly Color StayTint = new(0.45f, 0.95f, 1f, 1f);
 
         struct LaserSlot
         {
-            public Transform warnRoot, badgeRoot, chevronRoot, beamRoot;
-            public SpriteRenderer corridor, centerLine, railTop, railBottom, charge;
-            public SpriteRenderer badgeFill;
-            public SpriteRenderer[] chevronPx;
+            public Transform warnRoot, beamRoot;
+            public SpriteRenderer corridor, centerLine, charge;
+            public SpriteRenderer fuse, fuseHead, zoneTop, zoneBottom;      // mèche du compte à rebours, repère du héros
             public SpriteRenderer beamSr, muzzleSr;
             public double lastShookBeat;
         }
@@ -149,7 +147,7 @@ namespace Kenta.FX
             }
         }
 
-        /// <summary>Le badge clignote en blanc sur chaque tic (un huitième de temps de grille).</summary>
+        /// <summary>La mèche s'épaissit et blanchit sur chaque tic (un tiers de temps de grille).</summary>
         static bool OnTick(float t)
         {
             foreach (var tb in TickBeats) if (t >= tb && t < tb + 0.35f) return true;
@@ -222,44 +220,21 @@ namespace Kenta.FX
             slot.warnRoot = wRoot.transform;
 
             if (pixelSprite != null)
-            {
                 slot.corridor = Box("Corridor", slot.warnRoot, new Color(0.08f, 0.01f, 0.03f, 0.35f), Vector2.zero, new Vector2(1f, 12f), 1, actorsLayer);
-                slot.railTop = Box("RailTop", slot.warnRoot, WarnRed, Vector2.zero, new Vector2(1f, 2f), 2, actorsLayer);
-                slot.railBottom = Box("RailBottom", slot.warnRoot, WarnRed, Vector2.zero, new Vector2(1f, 2f), 2, actorsLayer);
-            }
 
             slot.centerLine = Part("CenterLine", slot.warnRoot, s.beamWarning, Vector2.zero, 3, actorsLayer);
             slot.centerLine.drawMode = SpriteDrawMode.Tiled;
             slot.charge = Part("Charge", slot.warnRoot, s.muzzle, Vector2.zero, 4, actorsLayer);
 
-            // Badge d'alerte « ! » placé côté gauche (colonne du héros) à la hauteur exacte du tir + chevron directionnel
+            // Compte à rebours (29/11, retour : « enlève le ! et améliore le ----- ») : une mèche part de la bouche de la
+            // Sourdine et parcourt la ligne pointillée jusqu'au héros ; sa tête atteint le repère du héros pile sur le
+            // ZAP (l'instant où sauter). Le badge « ! » et les rails ont été retirés : on ne se fiait qu'au son.
             if (pixelSprite != null)
             {
-                var badgeGo = new GameObject("Badge");
-                badgeGo.layer = actorsLayer;
-                badgeGo.transform.SetParent(slot.warnRoot, false);
-                badgeGo.transform.localScale = new Vector3(2f, 2f, 1f);         // ×2 entier (29/11) : lisible de loin sur la borne
-                slot.badgeRoot = badgeGo.transform;
-
-                Box("RimBlack", slot.badgeRoot, Color.black, Vector2.zero, new Vector2(16f, 16f), 4, actorsLayer);
-                Box("RimWhite", slot.badgeRoot, Color.white, Vector2.zero, new Vector2(14f, 14f), 5, actorsLayer);
-                slot.badgeFill = Box("Fill", slot.badgeRoot, WarnRed, Vector2.zero, new Vector2(12f, 12f), 6, actorsLayer);
-                // Point d'exclamation « ! » en pixels entiers (barre 2×6 + point 2×2)
-                Box("BangBar", slot.badgeRoot, Color.white, new Vector2(0f, 2f / PixelScreen.Ppu), new Vector2(2f, 6f), 7, actorsLayer);
-                Box("BangDot", slot.badgeRoot, Color.white, new Vector2(0f, -4f / PixelScreen.Ppu), new Vector2(2f, 2f), 7, actorsLayer);
-
-                // Chevron de consigne (▲ sauter au-dessus du badge pour laser bas ; ▼ rester en bas pour laser haut)
-                var chevGo = new GameObject("Chevron");
-                chevGo.layer = actorsLayer;
-                chevGo.transform.SetParent(slot.badgeRoot, false);
-                slot.chevronRoot = chevGo.transform;
-                slot.chevronPx = new SpriteRenderer[6];
-                // 3 marches × (contour noir + cœur lumineux)
-                for (int k = 0; k < 3; k++)
-                {
-                    slot.chevronPx[k * 2] = Box($"ChevRim_{k}", slot.chevronRoot, Color.black, Vector2.zero, new Vector2(6f - k * 2f + 2f, 4f), 5, actorsLayer);
-                    slot.chevronPx[k * 2 + 1] = Box($"Chev_{k}", slot.chevronRoot, Color.white, Vector2.zero, new Vector2(6f - k * 2f, 2f), 6, actorsLayer);
-                }
+                slot.fuse = Box("Fuse", slot.warnRoot, WarnHot, Vector2.zero, new Vector2(1f, 2f), 5, actorsLayer);
+                slot.fuseHead = Box("FuseHead", slot.warnRoot, Color.white, Vector2.zero, new Vector2(4f, 4f), 6, actorsLayer);
+                slot.zoneTop = Box("ZoneTop", slot.warnRoot, Color.white, Vector2.zero, new Vector2(2f, 5f), 6, actorsLayer);
+                slot.zoneBottom = Box("ZoneBottom", slot.warnRoot, Color.white, Vector2.zero, new Vector2(2f, 5f), 6, actorsLayer);
             }
 
             // Faisceau actif (aussi dans le calque des acteurs pour garder son rouge incandescent sous fx_invert)
@@ -402,7 +377,8 @@ namespace Kenta.FX
                     {
                         anyWarning = true;
                         slot.beamRoot.gameObject.SetActive(false);
-                        UpdateLaserWarning(ref slot, l.lane == 1, t, beat, left, muzzleX, view.x, ly);
+                        float heroX = hero != null ? hero.position.x : left + view.x * 0.3f;
+                        UpdateLaserWarning(ref slot, l.lane == 1, t, beat, left, muzzleX, view.x, ly, heroX);
                     }
                     else
                     {
@@ -463,14 +439,13 @@ namespace Kenta.FX
             }
         }
 
-        void UpdateLaserWarning(ref LaserSlot slot, bool high, float t, double beat, float left, float muzzleX, float viewW, float ly)
+        void UpdateLaserWarning(ref LaserSlot slot, bool high, float t, double beat, float left, float muzzleX, float viewW, float ly, float heroX)
         {
             slot.warnRoot.gameObject.SetActive(true);
             slot.warnRoot.position = Vector3.zero;
 
             float progress = Mathf.Clamp01(1f + t / WarnBeats);             // 0 au début de l'annonce → 1 pile sur le temps d'action
             bool imminent = t >= -0.6f;                                     // dernière ligne droite avant l'appui
-            float pulse = 0.78f + 0.22f * Mathf.Sin((float)beat * Mathf.PI * 6f);
             float w = Snap(Mathf.Max(0.2f, muzzleX - left));
             float cx = Snap(left + w * 0.5f);
             float wPx = w * PixelScreen.Ppu;
@@ -485,22 +460,28 @@ namespace Kenta.FX
 
             slot.centerLine.transform.position = new Vector3(cx, ly, 0f);
             slot.centerLine.size = new Vector2(w, art.beamWarning.rect.height / PixelScreen.Ppu);
-            Color lineCol = imminent ? Color.Lerp(WarnRed, WarnHot, Mathf.Clamp01((t + 0.6f) / 0.6f)) : WarnRed;
-            lineCol.a = Mathf.Lerp(0.72f, 1f, progress) * pulse;
+            Color lineCol = WarnRed;
+            lineCol.a = Mathf.Lerp(0.45f, 0.7f, progress);                  // la ligne reste discrète : la mèche dit le temps
             slot.centerLine.color = lineCol;
 
-            // Deux rails horizontaux qui se resserrent sur ly à t = 0 (repère visuel exact du moment où sauter)
-            if (slot.railTop != null && slot.railBottom != null)
+            // Mèche : de la bouche (début de l'annonce) au repère du héros (sur le ZAP), à vitesse constante
+            if (slot.fuse != null)
             {
-                float spread = Snap(Mathf.Lerp(0.38f, 0.05f, progress * progress));
-                Color railCol = imminent ? WarnHot : WarnRed;
-                railCol.a = Mathf.Lerp(0.45f, 0.98f, progress);
-                slot.railTop.transform.position = new Vector3(cx, Snap(ly + spread), 0f);
-                slot.railBottom.transform.position = new Vector3(cx, Snap(ly - spread), 0f);
-                slot.railTop.transform.localScale = new Vector3(wPx, imminent ? 3f : 2f, 1f);
-                slot.railBottom.transform.localScale = new Vector3(wPx, imminent ? 3f : 2f, 1f);
-                slot.railTop.color = railCol;
-                slot.railBottom.color = railCol;
+                float front = Mathf.Lerp(muzzleX, heroX, progress);
+                float fw = Mathf.Max(1f / PixelScreen.Ppu, muzzleX - front);
+                bool tick = OnTick(t);
+                slot.fuse.transform.position = new Vector3(Snap(front + fw * 0.5f), ly, 0f);
+                slot.fuse.transform.localScale = new Vector3(Mathf.Round(fw * PixelScreen.Ppu), tick ? 4f : 2f, 1f);
+                slot.fuse.color = tick ? Color.white : Color.Lerp(WarnRed, WarnHot, progress);
+                slot.fuseHead.transform.position = new Vector3(Snap(front), ly, 0f);
+                slot.fuseHead.transform.localScale = imminent ? new Vector3(6f, 6f, 1f) : new Vector3(4f, 4f, 1f);
+                // repère du héros : deux crochets au-dessus et au-dessous de la ligne, à sa colonne
+                float zy = 5f / PixelScreen.Ppu;
+                Color zoneCol = imminent ? Color.white : new Color(1f, 1f, 1f, 0.75f);
+                slot.zoneTop.transform.position = new Vector3(Snap(heroX), Snap(ly + zy), 0f);
+                slot.zoneBottom.transform.position = new Vector3(Snap(heroX), Snap(ly - zy), 0f);
+                slot.zoneTop.color = zoneCol;
+                slot.zoneBottom.color = zoneCol;
             }
 
             // Boule d'énergie qui s'intensifie à la bouche de la Sourdine
@@ -508,28 +489,6 @@ namespace Kenta.FX
             {
                 slot.charge.transform.position = new Vector3(Snap(muzzleX), ly, 0f);
                 slot.charge.color = new Color(1f, imminent ? 0.95f : 0.45f, imminent ? 0.95f : 0.55f, Mathf.Lerp(0.35f, 1f, progress));
-            }
-
-            // Badge « ! » côté gauche (près de la colonne du héros, sans le couvrir) + chevron directionnel
-            if (slot.badgeRoot != null)
-            {
-                float badgeX = Snap(left + Mathf.Min(1.6f, viewW * 0.11f));
-                slot.badgeRoot.position = new Vector3(badgeX, ly, 0f);
-                slot.badgeFill.color = OnTick(t) ? Color.white : imminent ? Color.Lerp(WarnRed, Color.white, 0.45f) : WarnRed;
-
-                // Laser bas (high == false) : chevron ▲ jaune au-dessus (« saute ! »)
-                // Laser haut (high == true) : chevron ▼ cyan en dessous (« reste au sol ! »)
-                float dir = high ? -1f : 1f;
-                float bob = Snap(dir * (0.30f + 0.05f * Mathf.Abs(Mathf.Sin((float)beat * Mathf.PI * 4f))));
-                slot.chevronRoot.localPosition = new Vector3(0f, bob, 0f);
-                Color chevCol = high ? StayTint : JumpTint;
-                for (int k = 0; k < 3; k++)
-                {
-                    float py = dir * (k * 2f) / PixelScreen.Ppu;
-                    slot.chevronPx[k * 2].transform.localPosition = new Vector3(0f, py, 0f);
-                    slot.chevronPx[k * 2 + 1].transform.localPosition = new Vector3(0f, py, 0f);
-                    slot.chevronPx[k * 2 + 1].color = chevCol;
-                }
             }
         }
 

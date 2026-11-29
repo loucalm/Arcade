@@ -120,4 +120,31 @@ save(os.path.join(out, "sfx_enemy_note.wav"), pluck(440))
 save(os.path.join(out, "sfx_lum_mid.wav"), bell(440, 0.5))
 save(os.path.join(out, "sfx_lum_low.wav"), bell(220, 0.6))
 save(os.path.join(out, "sfx_enemy_note_low.wav"), pluck(110, 0.36))
+# Timbre chiptune (29/11, « que le son s'intègre dans la musique ») pour les morceaux 8-bit (chart `sfx: chip`) : la
+# pièce en onde pulse à 25 % (le son d'une voix de console), adoucie d'un filtre ; l'ennemi en onde triangle, la basse
+# des consoles. Mêmes hauteurs que la kalimba et la note pincée : le jeu choisit la plus proche (ActionSfx.Pick).
+def chip_pulse(f, dur=0.22):
+    n = int(SR * dur)
+    out, lp = [], 0.0
+    for i in range(n):
+        t = i / SR
+        ph = (f * t) % 1.0
+        raw = 1.0 if ph < 0.25 else -0.35
+        lp += 0.35 * (raw - lp)
+        out.append(lp * min(1.0, t / 0.002) * math.exp(-t * 11))
+    return out
+def chip_triangle(f, dur=0.3):
+    n = int(SR * dur)
+    out = []
+    for i in range(n):
+        t = i / SR
+        ph = (f * t) % 1.0
+        tri = 4 * ph - 1 if ph < 0.5 else 3 - 4 * ph
+        out.append(tri * min(1.0, t / 0.002) * math.exp(-t * 8))
+    return out
+save(os.path.join(out, "sfx_lum_chip.wav"), chip_pulse(880))
+save(os.path.join(out, "sfx_lum_chip_mid.wav"), chip_pulse(440, 0.26))
+save(os.path.join(out, "sfx_lum_chip_low.wav"), chip_pulse(220, 0.3))
+save(os.path.join(out, "sfx_enemy_note_chip.wav"), chip_triangle(440))
+save(os.path.join(out, "sfx_enemy_note_chip_low.wav"), chip_triangle(110, 0.36))
 print("ok")

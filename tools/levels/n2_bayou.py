@@ -165,6 +165,7 @@ FICHE = Fiche(
     analysis="n2_bayou_analysis.json",
     build=build,
     zoom=480, zoom_wide=480,                 # vue fixe
+    sfx="chip",                              # morceau 8-bit : pièces et ennemis en chiptune (ADR-051)
     scale=(2, 5, 7, 9, 10, 0),               # ré, fa, sol, la, si♭, do : les notes de la mélodie (ré mineur sans mi)
     mechanics=frozenset({"gap", "wall", "step", "enemy", "stomp", "vine"}),
     margin_ms=150.0,
