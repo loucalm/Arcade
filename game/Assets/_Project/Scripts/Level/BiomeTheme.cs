@@ -65,6 +65,14 @@ namespace Kenta.Level
         [Tooltip("Plateforme suspendue (traversable par en dessous), 32×10.")]
         public Sprite platform;
 
+        [Header("Tremplin et cuirassé du monde (tools/gen-bumps.py, ADR-050)")]
+        [Tooltip("Tremplin : repos, écrasé, détendu (drum_<biome>_0..2). Vide = celui du thème (LevelTheme.drumFrames).")]
+        public Sprite[] drumFrames;
+        [Tooltip("Cuirassé : repos et clignement, sur le temps (stomper_<biome>_0..1). Vide = celui du thème.")]
+        public Sprite[] stomper;
+        [Tooltip("Cuirassé écrasé puis qui se relève (stomper_<biome>_stomped_*, _recover). Vide = celui du thème.")]
+        public Sprite[] stomperStomped;
+
         [Header("Ennemi local (instrument détraqué)")]
         [Tooltip("Une image = il sautille d'un pixel sur le temps ; deux images = elles alternent sur le temps (djembé).")]
         public Sprite[] enemyFrames;

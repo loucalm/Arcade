@@ -297,6 +297,13 @@ namespace Kenta.EditorTools
                         : new[] { Spr(e + ".png") };
                     b.enemyBroken = null;
                 }
+                // tremplin et cuirassé du monde (tools/gen-bumps.py, ADR-050) ; vides sinon : le jeu prend ceux du thème
+                b.drumFrames = Frames($"Gen/world/drum_{id}_");
+                b.stomper = Frames($"Gen/world/stomper_{id}_").Take(2).ToArray();
+                var bStomped = Frames($"Gen/world/stomper_{id}_stomped_").ToList();
+                var bRecover = SprOrNull($"Gen/world/stomper_{id}_recover.png");
+                if (bRecover != null && bStomped.Count > 0) bStomped.Add(bRecover);
+                b.stomperStomped = bStomped.ToArray();
                 b.spark = Hex(Sparks[i]);
                 b.monochrome = id == "sourd";
                 b.flash = Hex(Flashes[i]);
