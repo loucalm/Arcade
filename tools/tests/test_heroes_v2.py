@@ -33,13 +33,12 @@ def expected_families(hero):
         "climb": 8,
         "descend": 8,
         "fall": 3,
-        "vine": 2,
+        "vine": 4,     # liane en 4 images pour les trois héros depuis le 28/11
         "hurt": 2,
+        "airhit": 6,   # coup en l'air en 6 images (planches d'Antigravity, 29/11), comme la frappe au sol
     }
-    if hero == "kenta":   # planches Gemini complémentaires (tools/heros-v2/raw/gemini/)
-        fams.update(vine=4, hurt=3, airhit=4, land=2, drum=4, victory=6, wall=6, death=5, portrait=3)
-    if hero == "ryo":
-        fams.update(land=2)
+    # planches Gemini complémentaires (tools/heros-v2/raw/gemini/) : les trois héros les ont depuis le 28/11
+    fams.update(hurt=3, land=2, drum=4, victory=6, wall=6, death=5, portrait=3)
     return fams
 
 
@@ -229,8 +228,8 @@ def test_vine_grip_is_on_the_rope_end(hero):
 
 
 def test_air_slash_reaches_hit_reach_px():
-    """Coup en l'air : la traînée de la coupe pleine va jusqu'à la portée de frappe, comme au sol."""
-    with Image.open(sprite_path("kenta", "airhit_1")) as im:
+    """Coup en l'air : la traînée de la coupe pleine (image 2 sur 6, comme au sol) va jusqu'à la portée de frappe."""
+    with Image.open(sprite_path("kenta", "airhit_2")) as im:
         cols = np.nonzero(np.asarray(im)[:, :, 3].max(axis=0) >= 128)[0]
     assert abs(int(cols.max()) - (HIT_SIZE[0] // 2 + HIT_REACH_PX)) <= 1, int(cols.max())
 

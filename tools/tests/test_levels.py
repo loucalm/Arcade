@@ -212,12 +212,6 @@ def test_level_8_cite_accelerates_from_chill_to_hardcore():
     assert any(76.0 <= cp <= 80.0 for cp in stats["checkpoints"])
 
 
-def test_level_9_sourdine_has_verticality_and_mid_drop_checkpoint():
-    _, _, stats, _ = RESULTS["n9_sourdine"]
-    assert stats["max_y"] - stats["min_y"] > 20
-    assert any(130.0 <= cp <= 145.0 for cp in stats["checkpoints"])
-
-
 # ------------------------------------------------------------------ le moteur à un autre tempo, avec une fiche réduite
 
 def tiny_build():

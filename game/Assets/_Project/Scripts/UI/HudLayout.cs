@@ -73,7 +73,7 @@ namespace Kenta.UI
 
         /// <summary>
         /// Largeur des vies selon la difficulté du héros (ADR-036) : un cœur et le nombre de vies (reprise au point), un
-        /// cœur seul (une seule vie), ou le texte « ESSAI 2/3 » de largeur <paramref name="triesTextWidth"/> (reprise au début).
+        /// cœur seul (une seule vie), ou le texte « ESSAI 2/5 » de largeur <paramref name="triesTextWidth"/> (reprise au début).
         /// </summary>
         public static int LivesWidth(RetryMode mode, int lives, int triesTextWidth) => mode switch
         {

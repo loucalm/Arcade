@@ -50,4 +50,8 @@ save(os.path.join(out, "sfx_hit_kenta.wav"), mix(noise(0.09, 38, 0.85), [0.6 * x
 save(os.path.join(out, "sfx_hit_aiko.wav"), mix(flute(1046.5, 0.16, 18), [0.25 * x for x in noise(0.03, 80, 0.9)]))
 save(os.path.join(out, "sfx_hit_ryo.wav"), mix(sweep(110, 98, 0.16, 14, lambda ph: math.sin(ph) + 0.35 * math.sin(2 * ph)),
                                             [0.3 * x for x in noise(0.03, 90, 0.4)]))
+# Lasers de la Sourdine (niveau 9, 2026-11-29) : « tic » d'annonce sur les temps avant le tir (hauteur changée en jeu :
+# aigu = laser haut, rester au sol ; grave = laser bas, sauter), puis le « zap » pile sur le tir.
+save(os.path.join(out, "sfx_laser_tick.wav"), mix(sweep(880, 880, 0.08, 30, square), [0.4 * x for x in sweep(1760, 1760, 0.05, 50)]))
+save(os.path.join(out, "sfx_laser_fire.wav"), mix(sweep(1600, 140, 0.32, 5, square), [0.7 * x for x in noise(0.32, 9, 0.7)]))
 print("ok")

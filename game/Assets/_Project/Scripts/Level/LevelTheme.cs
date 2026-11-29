@@ -65,5 +65,7 @@ namespace Kenta.Level
         [Tooltip("Note noire (œil ouvert, œil fermé) et note dorée (renvoyée).")]
         public Sprite[] noteBlack;
         public Sprite noteGold;
+        [Tooltip("Annonce sonore des lasers (tools/gen-sfx.py) : « tic » sur les temps avant le tir (aigu = laser haut, grave = laser bas), « zap » sur le tir.")]
+        public AudioClip laserTick, laserFire;
     }
 }

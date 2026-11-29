@@ -117,6 +117,8 @@ MonoBehaviour:
   - {fileID: 21300000, guid: 8b36ec3057b7840018978a860186800a, type: 3}
   - {fileID: 21300000, guid: 0917da04bce5f438e8905802a1b1651e, type: 3}
   - {fileID: 21300000, guid: bc764b1baae8c4d6fae98720de436083, type: 3}
+  - {fileID: 21300000, guid: 8fa5aec5cfa084cb6b5e287ed8d751d2, type: 3}
+  - {fileID: 21300000, guid: bd63e5975f50b42ffab91c1cb87df89d, type: 3}
   portraits:
   - {fileID: 21300000, guid: ff012bba22df0468cb2cb16a1440a4e6, type: 3}
   - {fileID: 21300000, guid: 37864db85d8634fda888ba0a588e544c, type: 3}

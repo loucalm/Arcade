@@ -157,7 +157,7 @@ namespace Kenta.EditorTools
             string[] roles = { "LE BATTEUR", "LA FLÛTISTE", "LE BASSISTE" };
             string[] accents = { "#FF6A30", "#8A5AE0", "#E03A3A" };
             // difficulté dans l'ordre de l'écran du héros : reprise au point, reprise au début, une seule vie.
-            // `lives` n'est pas touché : 0 = valeur du mode (10 vies, 3 essais), à régler dans l'inspecteur si besoin.
+            // `lives` n'est pas touché : 0 = valeur du mode (10 vies, 5 essais), à régler dans l'inspecteur si besoin.
             RetryMode[] modes = { RetryMode.Checkpoint, RetryMode.Restart, RetryMode.OneLife };
             var result = new HeroProfile[3];
             for (int i = 0; i < 3; i++)
@@ -321,6 +321,9 @@ namespace Kenta.EditorTools
                 muzzle = Spr("Gen/boss/beam_muzzle.png"),
                 noteBlack = new[] { Spr("Gen/boss/note_black_0.png"), Spr("Gen/boss/note_black_1.png") },
                 noteGold = Spr("Gen/boss/note_gold.png"),
+                // annonce sonore des lasers (tools/gen-sfx.py) : tics sur les temps avant le tir, zap sur le tir
+                laserTick = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_Project/Audio/Sfx/sfx_laser_tick.wav"),
+                laserFire = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_Project/Audio/Sfx/sfx_laser_fire.wav"),
             };
             t.flyerFrames = Enumerable.Range(0, 4).Select(i => Spr($"Gen/world/bat_{i}.png")).ToArray();   // tools/gen-bat.py
             t.flyer = t.flyerFrames[0] != null ? t.flyerFrames[0] : Spr("Pdf/enemy_chauve.png");   // ennemi volant commun
@@ -663,7 +666,7 @@ namespace Kenta.EditorTools
             var heart = AddImage(statsPlate.transform, "Heart", Spr("Gen/ui/hud_heart.png"), Vector2.zero, null, null, true, Vector2.zero);
             var lives = HudNumberNode(statsPlate.transform, font, "Lives", 2, false, Color.white);
             var triesWord = AddText(statsPlate.transform, font, "TriesWord", "ESSAI", Vector2.zero, Dim, 1, PixelText.Align.Left);
-            var tries = AddText(statsPlate.transform, font, "Tries", "1/3", Vector2.zero, Color.white, 1, PixelText.Align.Left);
+            var tries = AddText(statsPlate.transform, font, "Tries", "1/5", Vector2.zero, Color.white, 1, PixelText.Align.Left);
             var coinIcon = AddImage(statsPlate.transform, "CoinIcon", Spr("Gen/ui/hud_coin.png"), Vector2.zero, null, null, true, Vector2.zero);
             var coins = HudNumberNode(statsPlate.transform, font, "Coins", 4, true, Color.white);
             var slash = AddText(statsPlate.transform, font, "Slash", "/", Vector2.zero, Dim, 1, PixelText.Align.Left);

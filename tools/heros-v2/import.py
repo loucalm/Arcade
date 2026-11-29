@@ -40,7 +40,12 @@ HIT_SLASH = {  # mêmes réglages (a0, a1, épaisseur, estompée) que HIT_KEYS 2
     2: (4, 166, 0.58, False),
     3: (70, 166, 0.34, True),
 }
-AIRHIT_SLASH = {1: HIT_SLASH[2], 2: HIT_SLASH[3]}  # coup en l'air en 4 images : coupe pleine, puis traînée qui s'efface
+AIRHIT_SLASH = dict(HIT_SLASH)  # coup en l'air en 6 images : coupe pleine sur airhit_2, traînée estompée sur airhit_3
+
+
+def airhit_slash_for(frame_count):
+    """Réglages de traînée selon le nombre d'images de coup en l'air lues (6 images A6, ou repli 4 images)."""
+    return AIRHIT_SLASH if frame_count >= 6 else {1: HIT_SLASH[2], 2: HIT_SLASH[3]}
 # Liane : le jeu tire la corde jusqu'à la main, à VineView.HandHeight = 1,35 u = 54 px au-dessus du pivot. Les images de
 # liane sortent sur une toile plus haute, le héros pendu sous ses mains, les pieds sous le pivot ;
 # KentaSpritePostprocessor met leur pivot à VINE_PIVOT_PX du bas. Changer les trois ensemble.
@@ -994,6 +999,19 @@ def _place_airhit(spr):
     return Image.fromarray(out, "RGBA")
 
 
+def _count_4col_occupied(fg_row, min_pixels=600):
+    """Compte combien des 4 colonnes égales d'une rangée 4×2 contiennent un sprite."""
+    w = fg_row.shape[1]
+    col = fg_row.sum(axis=0)
+    cuts = [0]
+    for k in (1, 2, 3):
+        est = int(round(w * k / 4))
+        lo, hi = max(cuts[-1] + 20, int(est - w * 0.09)), min(w - 20, int(est + w * 0.09))
+        cuts.append(lo + int(np.argmin(col[lo:hi])))
+    cuts.append(w)
+    return sum(int(fg_row[:, cuts[i]:cuts[i + 1]].sum()) >= min_pixels for i in range(4))
+
+
 def apply_gemini_overrides(hero_id, res, src_dir):
     """Charge les planches complémentaires/corrigées de tools/heros-v2/raw/gemini/ si elles existent."""
     base_scale = {"kenta": 0.180, "aiko": 0.195, "ryo": 0.185}[hero_id]
@@ -1116,32 +1134,46 @@ def apply_gemini_overrides(hero_id, res, src_dir):
         rgb, fg = _load_gemini(p_ah)
         sc = base_scale * (1376.0 / rgb.shape[1])
         rows = _split_rows_by_valleys(fg, 2)
-        if hero_id == "ryo":
-            r1 = split_row_by_valleys(fg[rows[0][0]:rows[0][1]], 5)
-            y20, y21 = rows[1]
+        for k in [n for n in list(res) if n.startswith("airhit_")]:
+            res.pop(k, None)
+        r0, r1 = rows[0], rows[1]
+        w = fg.shape[1]
+        is_six_frames = (
+            _count_4col_occupied(fg[r0[0]:r0[1]]) == 4
+            and int(fg[r1[0]:r1[1], int(w * 0.75):].sum()) < 600
+        )
+        ah_frames = []
+        if is_six_frames:
+            for (y0, y1), cnt in ((r0, 4), (r1, 2)):
+                for (x0, x1) in split_row_by_valleys(fg[y0:y1], cnt):
+                    spr = downsample_crisp(rgb[y0:y1, x0:x1], keep_largest_component(fg[y0:y1, x0:x1]), sc)
+                    ah_frames.append(_place_airhit(spr))
+        elif hero_id == "ryo":
+            r1_cuts = split_row_by_valleys(fg[r0[0]:r0[1]], 5)
+            y20, y21 = r1
             col2 = fg[y20:y21].sum(axis=0) > 0
             xs2 = np.nonzero(col2)[0]
             mid2 = (int(xs2[0]) + int(xs2[-1])) // 2
             picks = [
-                (rows[0][0], rows[0][1], r1[1][0], r1[1][1]),
+                (r0[0], r0[1], r1_cuts[1][0], r1_cuts[1][1]),
                 (y20, y21, int(xs2[0]), mid2),
-                (rows[0][0], rows[0][1], r1[2][0], r1[2][1]),
+                (r0[0], r0[1], r1_cuts[2][0], r1_cuts[2][1]),
                 (y20, y21, mid2, int(xs2[-1]) + 1),
             ]
-            for idx, (y0, y1, x0, x1) in enumerate(picks):
+            for y0, y1, x0, x1 in picks:
                 spr = downsample_crisp(rgb[y0:y1, x0:x1], fg[y0:y1, x0:x1], sc)
-                res[f"airhit_{idx}"] = _place_airhit(spr)
+                ah_frames.append(_place_airhit(spr))
         else:
-            idx = 0
             for (y0, y1) in rows:
                 for (x0, x1) in split_row_by_valleys(fg[y0:y1], 2):
                     spr = downsample_crisp(rgb[y0:y1, x0:x1], fg[y0:y1, x0:x1], sc)
-                    res[f"airhit_{idx}"] = _place_airhit(spr)
-                    idx += 1
-        for idx, params in AIRHIT_SLASH.items():
-            if f"airhit_{idx}" in res:
+                    ah_frames.append(_place_airhit(spr))
+        slash_cfg = airhit_slash_for(len(ah_frames))
+        for idx, im in enumerate(ah_frames):
+            if idx in slash_cfg:
                 # l'arc de Gemini s'arrête vers +50 px : la traînée va jusqu'à la portée de frappe, comme au sol
-                res[f"airhit_{idx}"] = draw_slash(res[f"airhit_{idx}"], *params)
+                im = draw_slash(im, *slash_cfg[idx])
+            res[f"airhit_{idx}"] = im
 
     p_pt = _find_gemini_sheet(src_dir, hero_id, "portrait")
     if p_pt:

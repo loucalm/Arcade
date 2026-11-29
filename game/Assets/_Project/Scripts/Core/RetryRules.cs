@@ -7,7 +7,7 @@ namespace Kenta.Core
     {
         /// <summary>Facile : on repart au dernier point de reprise de la chart (ADR-033). 10 vies par défaut.</summary>
         Checkpoint,
-        /// <summary>Moyen : le niveau recommence au début, le meilleur essai compte. 3 essais par défaut.</summary>
+        /// <summary>Moyen : le niveau recommence au début, le meilleur essai compte. 5 essais par défaut.</summary>
         Restart,
         /// <summary>Dur : une seule vie, la première mort finit la partie.</summary>
         OneLife,
@@ -40,7 +40,7 @@ namespace Kenta.Core
         /// <summary>Vies par défaut en reprise au point (ADR-033).</summary>
         public const int CheckpointLives = 10;
         /// <summary>Essais par défaut en reprise au début.</summary>
-        public const int RestartTries = 3;
+        public const int RestartTries = 5;              // 3 jusqu'au 29/11 : trop peu pour un niveau entier à refaire
 
         /// <summary>Vies (ou essais) d'un mode quand le héros n'en fixe pas.</summary>
         public static int DefaultLives(RetryMode mode) => mode switch
