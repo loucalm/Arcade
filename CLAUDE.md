@@ -49,6 +49,8 @@ python3 tools/heros-v2/import.py   # stabilise aussi les cycles (stabilize.py ; 
 python3 tools/gen-bumps.py
 # Portail de gravité dessiné (émetteurs, tube d'énergie qui défile, ADR-051), puis menu Kenta > Installer les sprites…
 python3 tools/gen-portal.py
+# Notes des pièces et ennemis : l'accord qui sonne, par double-croche (librosa ; puis gen-level.py) — ADR-051
+python3 tools/chroma-song.py <audio> tools/data/<niveau>_chroma.json --bpm 125 --offset 0.052 --beats 236
 # Danse des ennemis du PDF à une image (versions écrasée et étirée, ADR-039)
 python3 tools/gen-enemies.py
 # Après un changement de décor : vignettes des niveaux (écran de sélection)
