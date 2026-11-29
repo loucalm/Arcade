@@ -17,6 +17,7 @@ Ensuite, dans Unity : menu Kenta > Installer les sprites des héros et des ennem
 """
 import argparse
 import glob
+import json
 import os
 import re
 from collections import deque
@@ -30,6 +31,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 OUT = os.path.join(ROOT, "game", "Assets", "_Project", "Art", "Kenta", "Gen", "heroes")
 DEFAULT_SRC = os.path.join(HERE, "raw")
+# point d'attache de la traînée du bandeau, mesuré sur l'image idle (lu par KentaBuilder → HeroSpriteSet.bandanaAnchor)
+ANCHORS_PATH = os.path.join(HERE, "anchors.json")
+WORLD_PPU = 40.0
 CW, CH = 96, 72
 HIT_W = 160
 HIT_REACH_PX = 76  # PlayerController.hitReach = 1,9 u × 40 px/u : changer les deux ensemble
@@ -1277,10 +1281,45 @@ def make_contact_sheet(all_heroes, path):
     sheet.resize((sheet.width * 2, sheet.height * 2), Image.NEAREST).save(path)
 
 
+def measure_bandana_anchor(im):
+    """Mesure sur l'image `idle` le point d'attache arrière du bandeau (en unités de 40 px depuis le pivot bas-centre)."""
+    a = np.asarray(im)
+    alpha = a[:, :, 3] >= 128
+    ys, xs = np.nonzero(alpha)
+    assert len(xs) > 0, "image idle vide"
+    y_top, y_bot = int(ys.min()), int(ys.max())
+    h = y_bot - y_top + 1
+    b0 = y_top + int(round(h * 0.13))
+    b1 = max(b0 + 1, y_top + int(round(h * 0.20)))
+    rgb = a[b0:b1 + 1, :, :3].astype(np.int16)
+    sub_a = alpha[b0:b1 + 1, :]
+    chroma = rgb.max(axis=-1) - rgb.min(axis=-1)
+    colored = sub_a & (chroma >= 28)
+    target = colored if colored.any() else sub_a
+    tys, txs = np.nonzero(target)
+    min_x = int(txs.min())
+    knot_rows = tys[txs <= min_x + 1] + b0
+    ax_px = (min_x + 1.0) - CW / 2.0
+    ay_px = float(CH) - (float(np.mean(knot_rows)) + 0.5)
+    return round(ax_px / WORLD_PPU, 3), round(ay_px / WORLD_PPU, 3)
+
+
+def save_anchors(all_heroes, path):
+    items = []
+    for hid in ("kenta", "aiko", "ryo"):
+        ax, ay = measure_bandana_anchor(all_heroes[hid]["idle"])
+        items.append({"id": hid, "x": ax, "y": ay})
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump({"items": items}, f, indent=2)
+        f.write("\n")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("src", nargs="?", default=DEFAULT_SRC)
     ap.add_argument("--out", default=OUT)
+    ap.add_argument("--anchors", default=ANCHORS_PATH)
     ap.add_argument("--preview", default=None)
     ap.add_argument("--no-stabilize", action="store_true", help="garder les cycles tels que découpés (sans stabilize.py)")
     args = ap.parse_args()
@@ -1301,6 +1340,8 @@ def main():
         save_hero(hid, frames, args.out)
         total += len(frames)
         print(f"{hid}: {len(frames)} sprites")
+    if args.anchors:
+        save_anchors(all_heroes, args.anchors)
     if args.preview:
         make_contact_sheet(all_heroes, args.preview)
         print("preview:", args.preview)

@@ -246,3 +246,18 @@ def test_run_cycle_is_stabilized(hero):
         cxs.append(float(np.median(np.nonzero(a[top + 6: top + 14])[1])))
     assert max(tops) - min(tops) <= 6, (hero, tops)
     assert max(cxs) - min(cxs) <= 2.0, (hero, cxs)
+
+
+@pytest.mark.parametrize("hero", HEROES)
+def test_bandana_anchor_is_on_the_back_of_the_head(hero):
+    """Traînée du bandeau (anchors.json, mesuré par import.py) : dans la moitié haute du héros, sur son côté arrière."""
+    import json
+    with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "heros-v2", "anchors.json")) as f:
+        items = {it["id"]: it for it in json.load(f)["items"]}
+    a = items[hero]
+    with Image.open(sprite_path(hero, "idle")) as im:
+        alpha = np.asarray(im)[:, :, 3] >= 128
+    rows = np.nonzero(alpha.any(axis=1))[0]
+    height_u = (int(rows.max()) - int(rows.min()) + 1) / 40.0
+    assert height_u * 0.5 < a["y"] <= height_u, (hero, a)
+    assert a["x"] < 0, (hero, a)                      # le héros regarde à droite : l'arrière est à gauche du pivot

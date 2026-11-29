@@ -2600,6 +2600,7 @@ MonoBehaviour:
   land: {fileID: 8300000, guid: e0d0ac16cc0b04d72a80ce430013132b, type: 3}
   hurt: {fileID: 8300000, guid: e6004c43340ee4486905b1d4edecbd8d, type: 3}
   checkpoint: {fileID: 8300000, guid: 733821f8934694660ae04f46cee00666, type: 3}
+  death: {fileID: 8300000, guid: 3e93a15ab886049f1a4c9b986f64fa79, type: 3}
   voices: 12
   quantizeBeats: 0.25
   volume: 0.8

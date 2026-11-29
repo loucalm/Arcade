@@ -54,4 +54,10 @@ save(os.path.join(out, "sfx_hit_ryo.wav"), mix(sweep(110, 98, 0.16, 14, lambda p
 # aigu = laser haut, rester au sol ; grave = laser bas, sauter), puis le « zap » pile sur le tir.
 save(os.path.join(out, "sfx_laser_tick.wav"), mix(sweep(880, 880, 0.08, 30, square), [0.4 * x for x in sweep(1760, 1760, 0.05, 50)]))
 save(os.path.join(out, "sfx_laser_fire.wav"), mix(sweep(1600, 140, 0.32, 5, square), [0.7 * x for x in noise(0.32, 9, 0.7)]))
+# Mort du héros (die and retry, 2026-11-29) : explosion chiptune sèche, « pop » aigu puis grondement qui tombe. Bruit tiré
+# d'un générateur à part : les sons au-dessus ne changent pas.
+rng = random.Random(29)
+save(os.path.join(out, "sfx_death.wav"), mix(sweep(1400, 700, 0.05, 30, square),
+                                             [0.9 * x for x in sweep(520, 45, 0.42, 4, square)],
+                                             [0.8 * x for x in noise(0.42, 7, 0.55)]))
 print("ok")
