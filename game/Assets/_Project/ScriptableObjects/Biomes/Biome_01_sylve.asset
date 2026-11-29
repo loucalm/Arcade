@@ -43,6 +43,17 @@ MonoBehaviour:
   - {fileID: 21300000, guid: 1319500a688554c94913b8dffee6ab15, type: 3}
   cliff: {fileID: 21300000, guid: cf1d86e0c80a14d58ba374ea83f96eff, type: 3}
   platform: {fileID: 21300000, guid: 12b0f8272ae164172a1c740b52f46d13, type: 3}
+  drumFrames:
+  - {fileID: 21300000, guid: 98ffd7acc72c74bd48975f05fed3734e, type: 3}
+  - {fileID: 21300000, guid: 543b011f5fb7942ffbc89a9bf77ac01c, type: 3}
+  - {fileID: 21300000, guid: 5e8a2cc69ea474e3e99e6161e3c59f60, type: 3}
+  stomper:
+  - {fileID: 21300000, guid: 6693d1881c38d460586e750e2ccf5e63, type: 3}
+  - {fileID: 21300000, guid: c66b474230cf54d6fac4a6727e6afff5, type: 3}
+  stomperStomped:
+  - {fileID: 21300000, guid: 89486dda0d1764e81bb84d3d3ac179d4, type: 3}
+  - {fileID: 21300000, guid: 5f93865ed884e4cd6917d5c3779bd4ae, type: 3}
+  - {fileID: 21300000, guid: 5dd27100ef2024e1680b4238ef43099f, type: 3}
   enemyFrames:
   - {fileID: 21300000, guid: 7551c519847f0422cbee10bc1818748b, type: 3}
   - {fileID: 21300000, guid: 2d4cf04cb53d64b578a5c19fe4d91af0, type: 3}

@@ -1152,12 +1152,15 @@ namespace Kenta.Level
         GameObject MakeStomper(Vector2 pos, BiomeTheme biome)
         {
             var t = Group("Stomper", pos);
-            var frames = theme.stomper != null && theme.stomper.Length > 0 && theme.stomper[0] != null ? theme.stomper : biome.enemyFrames;
+            // cuirassé du monde (ADR-050), sinon celui du thème, sinon l'ennemi du biome teinté métal
+            var own = Has(biome.stomper) ? biome.stomper : theme.stomper;
+            var stomped = Has(biome.stomperStomped) ? biome.stomperStomped : theme.stomperStomped;
+            var frames = Has(own) ? own : biome.enemyFrames;
             var sr = Spr(t, "Sprite", frames[0], Vector2.zero, 10);
             if (frames.Length > 1) t.gameObject.AddComponent<BeatFrames>().Setup(sr, frames);
             if (frames == biome.enemyFrames) sr.color = new Color(0.6f, 0.75f, 1f);
-            if (theme.stomperStomped != null && theme.stomperStomped.Length > 0 && theme.stomperStomped[0] != null)
-                sr.gameObject.AddComponent<StompFrames>().Setup(sr, theme.stomperStomped);    // écrasé quand on saute dessus
+            if (Has(stomped))
+                sr.gameObject.AddComponent<StompFrames>().Setup(sr, stomped);                 // écrasé quand on saute dessus
             var arrow = new GameObject("Arrow").transform;
             arrow.SetParent(t, false);
             for (int k = 0; k < 2; k++)
@@ -1241,6 +1244,8 @@ namespace Kenta.Level
             return t.gameObject;
         }
 
+        static bool Has(Sprite[] frames) => frames != null && frames.Length > 0 && frames[0] != null;
+
         GameObject MakeBlock(Vector2 pos, BiomeTheme biome)
         {
             var t = Group("Block", pos);
@@ -1254,10 +1259,12 @@ namespace Kenta.Level
             var t = Group("Bounce", pos);
             // tremplin d'arcade (tools/gen-bumps.py, ADR-050) : plateau rouge à flèches, ressort, boîtier ; au rebond, ses
             // images écrasé → détendu → repos (StompFrames) ; sinon le tambour du biome, qui s'enfonce (PressBump)
-            bool framed = theme.drumFrames != null && theme.drumFrames.Length >= 3 && theme.drumFrames[0] != null;
-            var drum = framed ? theme.drumFrames[0] : theme.drumFrames != null && theme.drumFrames.Length > 0 && theme.drumFrames[0] != null ? theme.drumFrames[0] : biome.block;
+            // celui du monde d'abord (bois à la Sylve, glace au Givre…), sinon celui du thème
+            var frames = Has(biome.drumFrames) ? biome.drumFrames : theme.drumFrames;
+            bool framed = Has(frames) && frames.Length >= 3;
+            var drum = Has(frames) ? frames[0] : biome.block;
             var sr = Spr(t, "Sprite", drum, Vector2.zero, 10);
-            if (framed) sr.gameObject.AddComponent<StompFrames>().Setup(sr, new[] { theme.drumFrames[1], theme.drumFrames[2], theme.drumFrames[0] });
+            if (framed) sr.gameObject.AddComponent<StompFrames>().Setup(sr, new[] { frames[1], frames[2], frames[0] });
             else sr.gameObject.AddComponent<PressBump>();
             return t.gameObject;
         }
