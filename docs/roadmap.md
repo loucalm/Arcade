@@ -13,6 +13,36 @@ Règles :
 - [x] `ArcadeInput` (dead zone), `Conductor` (horloge audio WebGL), `GameFlow` (flow d'écrans imposé) (2026-09-25)
 - [x] Démo jouable : niveau depuis chart JSON, saut/frappe/glissade, 3 cœurs, checkpoints, score × combo, HUD, Game Over + saisie du nom, démo autoplay sur l'Attract, juice de base (2026-09-25)
 
+## Plan d'attaque du 2026-11-29 (Lucas)
+Retours de Lucas après test. Ordre = priorité : on finit un bloc avant d'ouvrir le suivant. Faits constatés le 29/11 :
+aucun son pour les lasers du niveau 9 et une annonce de 3,5 temps à 280 BPM (0,75 s) ; mort du héros = chute à la
+renverse sur 6 images ; travail d'Antigravity sur les héros (course, montée, descente, coup en l'air : nuit du 28 au
+29/11) resté non commité dans `~/.gemini/antigravity/worktrees/Arcade/heros_v2_setup` ; le verrou du niveau 10
+existe déjà (carte « 10 ??? », chaînes, clé `unlock_n10`, ADR-046), pas son animation ni son contenu.
+
+**Bloc 1 — P0, rapide et bloquant pour jouer**
+- [x] (2026-11-29, ADR-048) **Aiko : 5 essais au lieu de 3** (`HeroProfile.lives` ou défaut de `RetryRules` pour le mode « reprise au début » ; HUD « ESSAI 1/5 » ; ADR-036 à amender)
+- [x] (2026-11-29, ADR-048 : « tic, tic, ZAP » calé sur le morceau, aigu = rester au sol, grave = sauter ; annonce 4,5 temps de grille ; badge ×2 qui clignote sur les tics ; à juger à l'oreille sur la borne) **Lasers du niveau 9 compréhensibles** : son d'annonce calé sur la grille (charge qui monte + 3 bips « 3-2-1 » sur les derniers temps, comme un compte à rebours) et son de tir ; annonce plus longue (~1,3 s au lieu de 0,75) ; ligne de visée et chevron sauter / rester au sol plus gros. Le timing doit s'entendre les yeux fermés
+- [x] (2026-11-29, ADR-048 : coup en l'air en 6 images repris ; course, montée et descente refusées pour échelle, sol et bandeau incohérents, à refaire avec les frames manquantes du bloc 2) **Récupérer le travail d'Antigravity** (`heros_v2_setup`) : relire image par image (planche de contrôle v4), garder ce qui est propre, corriger, commiter sur une branche, rejouer les tests `test_heroes_v2.py`
+
+**Bloc 2 — P1, sensations du die and retry**
+- [ ] **Mort du héros arcade et « juice »** (vue à chaque essai) : arrêt sur image ~80 ms, silhouette blanche, le héros éclate en éclats de pixels (façon Super Meat Boy / Celeste), flash, secousse, son sec, puis retour rapide au départ. Surtout du code (FX), avec 2 ou 3 images de sprite au plus
+- [ ] **Frames manquantes des 3 héros** : faire l'inventaire face à `tools/heros-v2/PROMPT.md` (planches R, J, L, A, T : course 8, salto 8, liane 4, chute 3, atterrissage, coup en l'air 6, tambour 3, victoire 5) ; décider qui produit les planches (Antigravity ne génère plus d'images depuis le 27/11 : Gemini à la main ?)
+
+**Bloc 3 — P1, ennemis et tremplins « arcade »** (à valider avec Lou et Jeremy : on quitte les ennemis-instruments, ADR à écrire)
+- [ ] Redessiner le **tambour-tremplin** (aujourd'hui un tonneau) et le **cuirassé** (ennemi tremplin) : lecture immédiate « on rebondit ici », animation d'écrasement et son de ressort
+- [ ] Remplacer les ennemis musicaux par des **ennemis d'arcade** lisibles (silhouette, couleur d'action unique, animation de mort qui éclate)
+
+**Bloc 4 — P2, la Sourdine (niveau 9)**
+- [ ] **Boss redessiné** : sprite pixel art du boss (aujourd'hui une masse d'encre dessinée par code), états repos, charge du laser, touché
+- [ ] **Mort du boss** : le coup de katana tranche **tout l'écran de la borne** en deux (l'image figée se sépare en diagonale, les moitiés glissent), puis « VICTOIRE ! » (ou « VICTORY », à choisir) en gros
+- [ ] **Déblocage du niveau 10** quand Ryo bat le boss : chaînes qui cassent sur la carte, effet glitch, apparition du niveau « ??? » en caractères illisibles
+
+**Bloc 5 — P3, le niveau 10 (idée de Lucas, à concevoir plus tard)**
+- [ ] Niveau 10 : un passage par chaque monde en version « hardcore » (plus rapide), qui finit sur la Sourdine ; à sa mort, elle revit (rebondissement à écrire tout à la fin)
+
+**En parallèle (inchangé, P0)** : refaire un build Web et le tester sur la borne ; pousser les commits locaux de `main`.
+
 ## Jeu — P0 (rendu / borne)
 - [ ] **Tester sur la vraie borne** : 60 fps dans Firefox ESR, manettes (correctif ADR-029 : à vérifier sur la vraie machine, et le sens haut/bas du joystick), bouton blanc, AFK 60 s, et surtout **l'audio démarre-t-il après un appui manette ?** (politique d'autoplay du navigateur)
 - [ ] **Tester le ressenti dans Firefox** : durée et hauteur du saut, fenêtres de tolérance, latence des sons quantifiés (jusqu'à ~60 ms)

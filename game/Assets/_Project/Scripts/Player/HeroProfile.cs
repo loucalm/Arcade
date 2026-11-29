@@ -19,7 +19,7 @@ namespace Kenta.Player
         [Tooltip("À la mort : Checkpoint = on repart au dernier point de reprise (facile) ; Restart = le niveau recommence " +
                  "au début, le meilleur essai compte (moyen) ; One Life = la première mort finit la partie (dur).")]
         public RetryMode retryMode = RetryMode.Checkpoint;
-        [Tooltip("Vies (Checkpoint) ou essais (Restart) au départ. 0 = valeur du mode : 10 vies, 3 essais. One Life : toujours 1.")]
+        [Tooltip("Vies (Checkpoint) ou essais (Restart) au départ. 0 = valeur du mode : 10 vies, 5 essais. One Life : toujours 1.")]
         [Min(0)] public int lives;
 
         /// <summary>Vies (ou essais) au départ d'une partie avec ce héros.</summary>

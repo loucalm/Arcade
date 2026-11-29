@@ -27,7 +27,12 @@ namespace Kenta.FX
         const int Order = 5;                        // devant le sol (0-4), derrière les ennemis (10) et les pièces (14)
         const int PoolSize = 4;                     // jusqu'à 4 lasers annoncés ou en feu simultanément
         const float EnterBeats = 4f;                // glisse depuis la droite
-        public const float WarnBeats = 3.5f;        // ~0,75 s à 280 BPM : temps de lecture confortable avant l'appui sur b
+        public const float WarnBeats = 4.5f;        // ~0,96 s à 280 BPM (3,5 jusqu'au 29/11 : trop court, on ne comprenait pas)
+        // Annonce sonore (29/11) : un « tic » sur les temps du morceau avant le tir (la grille du niveau 9 est à 280 BPM, le
+        // morceau à 140 : un temps du morceau = 2 temps de grille), puis le « zap » pile sur le tir. Tic aigu = laser haut
+        // (rester au sol), grave = laser bas (sauter) : le timing et la consigne s'entendent sans regarder.
+        static readonly float[] TickBeats = { -4f, -2f };
+        const float TickHighPitch = 1.5f, TickLowPitch = 0.75f;
         const float FireBeats = LaserFire;
         const float LaserFire = PlayerController.LaserStart;
         const float NoteSpit = 3f, NoteArrive = 1.2f;
@@ -66,6 +71,12 @@ namespace Kenta.FX
         readonly SpriteRenderer[] eyes = new SpriteRenderer[2];
         readonly SpriteRenderer[] pupils = new SpriteRenderer[2];
         Vector2[] noteTargets;
+        // repères sonores des lasers, triés : beat, son (0 = tic, 1 = zap), laser haut ; curseur recalé après une reprise
+        double[] cueBeats;
+        byte[] cueKinds;
+        bool[] cueHigh;
+        int cueCursor;
+        double lastCueCheck = double.NegativeInfinity;
 
         static readonly Vector2 EyeL = new(-3.55f, 1.9f), EyeR = new(-1.75f, 1.9f), Mouth = new(-2.65f, 0.35f);
         public static SourdineBoss Instance { get; private set; }
@@ -88,10 +99,58 @@ namespace Kenta.FX
             Instance.ResetSlain();
             Instance.gameObject.SetActive(needed);
             if (!needed) return;
+            Instance.BuildCues();
             var notes = builder.Notes;
             Instance.noteTargets = new Vector2[notes.Count];
             for (int i = 0; i < notes.Count; i++)
                 Instance.noteTargets[i] = notes[i].view != null ? (Vector2)notes[i].view.transform.position : notes[i].bounds.center;
+        }
+
+        void BuildCues()
+        {
+            var lasers = level.Lasers;
+            int n = lasers.Count * (TickBeats.Length + 1);
+            var list = new System.Collections.Generic.List<(double beat, byte kind, bool high)>(n);
+            foreach (var l in lasers)
+            {
+                foreach (var tb in TickBeats) list.Add((l.beat + tb, 0, l.lane == 1));
+                list.Add((l.beat, 1, l.lane == 1));
+            }
+            list.Sort((a, b) => a.beat.CompareTo(b.beat));
+            cueBeats = new double[list.Count];
+            cueKinds = new byte[list.Count];
+            cueHigh = new bool[list.Count];
+            for (int i = 0; i < list.Count; i++) { cueBeats[i] = list[i].beat; cueKinds[i] = list[i].kind; cueHigh[i] = list[i].high; }
+            cueCursor = 0;
+            lastCueCheck = double.NegativeInfinity;
+        }
+
+        /// <summary>Programme sur leur temps exact les tics et zaps qui arrivent dans le temps qui vient (rien par image).</summary>
+        void ScheduleCues(double beat)
+        {
+            if (cueBeats == null || art == null || ActionSfx.Instance == null) return;
+            if (beat < lastCueCheck - 0.5)                                    // reprise plus tôt dans le morceau : on recale
+            {
+                cueCursor = 0;
+                while (cueCursor < cueBeats.Length && cueBeats[cueCursor] < beat) cueCursor++;
+            }
+            lastCueCheck = beat;
+            while (cueCursor < cueBeats.Length && cueBeats[cueCursor] - beat <= 1.0)
+            {
+                int i = cueCursor++;
+                if (cueBeats[i] < beat - 0.15) continue;                         // déjà passé (départ en cours de niveau)
+                if (cueKinds[i] == 0)
+                    ActionSfx.Instance.PlayAtBeat(art.laserTick, cueHigh[i] ? TickHighPitch : TickLowPitch, 0.75f, cueBeats[i]);
+                else
+                    ActionSfx.Instance.PlayAtBeat(art.laserFire, 1f, 0.85f, cueBeats[i]);
+            }
+        }
+
+        /// <summary>Le badge clignote en blanc sur chaque tic (un huitième de temps de grille).</summary>
+        static bool OnTick(float t)
+        {
+            foreach (var tb in TickBeats) if (t >= tb && t < tb + 0.35f) return true;
+            return false;
         }
 
         void OnDestroy()
@@ -176,6 +235,7 @@ namespace Kenta.FX
                 var badgeGo = new GameObject("Badge");
                 badgeGo.layer = actorsLayer;
                 badgeGo.transform.SetParent(slot.warnRoot, false);
+                badgeGo.transform.localScale = new Vector3(2f, 2f, 1f);         // ×2 entier (29/11) : lisible de loin sur la borne
                 slot.badgeRoot = badgeGo.transform;
 
                 Box("RimBlack", slot.badgeRoot, Color.black, Vector2.zero, new Vector2(16f, 16f), 4, actorsLayer);
@@ -317,6 +377,8 @@ namespace Kenta.FX
             }
             root.position = new Vector3(Snap(bx), Snap(by), 0f);
 
+            if (presence > 0f) ScheduleCues(beat);
+
             // Mise à jour indépendante de tous les lasers actifs dans la fenêtre [-WarnBeats, FireBeats + len + 0,2]
             float muzzleX = floating ? root.position.x - 1.4f : bx - 4.6f;
             bool anyWarning = false, anyFiring = false;
@@ -450,7 +512,7 @@ namespace Kenta.FX
             {
                 float badgeX = Snap(left + Mathf.Min(1.6f, viewW * 0.11f));
                 slot.badgeRoot.position = new Vector3(badgeX, ly, 0f);
-                slot.badgeFill.color = imminent ? Color.Lerp(WarnRed, Color.white, 0.45f) : WarnRed;
+                slot.badgeFill.color = OnTick(t) ? Color.white : imminent ? Color.Lerp(WarnRed, Color.white, 0.45f) : WarnRed;
 
                 // Laser bas (high == false) : chevron ▲ jaune au-dessus (« saute ! »)
                 // Laser haut (high == true) : chevron ▼ cyan en dessous (« reste au sol ! »)

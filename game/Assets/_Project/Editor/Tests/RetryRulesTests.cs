@@ -13,8 +13,8 @@ namespace Kenta.EditorTests
 
         [TestCase(RetryMode.Checkpoint, 0, 10)]
         [TestCase(RetryMode.Checkpoint, 15, 15)]
-        [TestCase(RetryMode.Restart, 0, 3)]
-        [TestCase(RetryMode.Restart, 5, 5)]
+        [TestCase(RetryMode.Restart, 0, 5)]
+        [TestCase(RetryMode.Restart, 3, 3)]
         [TestCase(RetryMode.OneLife, 0, 1)]
         [TestCase(RetryMode.OneLife, 10, 1)]
         [TestCase(RetryMode.Checkpoint, -3, 10)]
@@ -22,10 +22,10 @@ namespace Kenta.EditorTests
             Assert.AreEqual(expected, RetryRules.StartLives(mode, heroLives));
 
         [Test]
-        public void DefaultLives_TenThreeOne()
+        public void DefaultLives_TenFiveOne()                  // Aiko : 5 essais depuis le 29/11 (3 avant)
         {
             Assert.AreEqual(10, RetryRules.DefaultLives(RetryMode.Checkpoint));
-            Assert.AreEqual(3, RetryRules.DefaultLives(RetryMode.Restart));
+            Assert.AreEqual(5, RetryRules.DefaultLives(RetryMode.Restart));
             Assert.AreEqual(1, RetryRules.DefaultLives(RetryMode.OneLife));
         }
 
@@ -95,9 +95,9 @@ namespace Kenta.EditorTests
         }
 
         [TestCase(RetryMode.Checkpoint, 0, 10)]
-        [TestCase(RetryMode.Restart, 0, 3)]
+        [TestCase(RetryMode.Restart, 0, 5)]
         [TestCase(RetryMode.OneLife, 0, 1)]
-        [TestCase(RetryMode.Restart, 5, 5)]
+        [TestCase(RetryMode.Restart, 3, 3)]
         public void EachLifeIsOneTry(RetryMode mode, int heroLives, int expectedDeaths) =>
             Assert.AreEqual(expectedDeaths, DeathsUntilGameOver(mode, heroLives));
 

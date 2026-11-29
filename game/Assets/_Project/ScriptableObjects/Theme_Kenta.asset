@@ -89,3 +89,5 @@ MonoBehaviour:
     - {fileID: 21300000, guid: b0f37e163524847d1a6e2a761b081615, type: 3}
     - {fileID: 21300000, guid: 7ab084e9d745641cb9534eedb059ac7e, type: 3}
     noteGold: {fileID: 21300000, guid: 22a2322843b0041efb84f1087dc302b1, type: 3}
+    laserTick: {fileID: 8300000, guid: a16a1e24bd28345009c41f73bb721ee5, type: 3}
+    laserFire: {fileID: 8300000, guid: 4710daa5448f64b3da6975f2fdd152f7, type: 3}
