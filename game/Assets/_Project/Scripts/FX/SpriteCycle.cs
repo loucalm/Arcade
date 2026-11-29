@@ -12,11 +12,12 @@ namespace Kenta.FX
         SpriteRenderer sr;
         float phase;
 
-        public void Setup(Sprite[] list, float framesPerSecond = 8f)
+        /// <summary>`startPhase` négatif : phase au hasard (pièces) ; sinon la même pour tous (tuiles qui se raccordent).</summary>
+        public void Setup(Sprite[] list, float framesPerSecond = 8f, float startPhase = -1f)
         {
             frames = list;
             fps = framesPerSecond;
-            phase = Random.value * 4f;
+            phase = startPhase < 0f ? Random.value * 4f : startPhase;
             if (sr == null) sr = GetComponent<SpriteRenderer>();
             if (frames != null && frames.Length > 0) sr.sprite = frames[0];
         }

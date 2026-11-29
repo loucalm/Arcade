@@ -274,6 +274,8 @@ namespace Kenta.Level
                             plane = plane,
                             stomp = stomp,
                             airBeats = stomp ? (p.length > 0 ? p.length : 2f) : 0f,
+                            hasNote = enemy && p.hasNote,          // note de la mélodie, jouée quand on le tue (EnemyNote)
+                            note = p.note,
                             bounds = enemy ? new Rect(cx - 0.4f, ey, 0.8f, 0.9f) : new Rect(cx - 0.45f, ey, 0.9f, 0.95f),
                         };
                         bool note = flying && p.variant == "note" && theme.sourdine != null && theme.sourdine.noteBlack != null
@@ -1106,6 +1108,11 @@ namespace Kenta.Level
         /// </summary>
         void MakeGravityPortal(float x, bool up, BiomeTheme biome)
         {
+            if (theme.gravityCap != null && theme.gravityField != null && theme.gravityField.Length > 0 && theme.gravityField[0] != null)
+            {
+                MakeGravityTube(x, up, biome);
+                return;
+            }
             var g = Group(up ? "GravityUp" : "GravityDown", Vector2.zero);
             float y0 = PixelScreen.Snap(HeightAt(x) - 1f), y1 = y0 + 9f, ym = (y0 + y1) * 0.5f, h = y1 - y0;
             var c = biome.spark;
@@ -1140,6 +1147,41 @@ namespace Kenta.Level
                     var p = new Vector2(PixelScreen.Snap(x + j * sq * 1.5f), PixelScreen.Snap(ay + (up ? 1 : -1) * (2 - Mathf.Abs(j)) * sq * 1.5f));
                     Box(g, "ArrowRim", ink, p, new Vector2(sq * 2.5f, sq * 2.5f), 14);
                     Box(g, "Arrow", Color.white, p, new Vector2(sq * 1.5f, sq * 1.5f), 15);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Portail de gravité dessiné (tools/gen-portal.py, retour du 29/11 : l'ancien, en carrés de couleur, se lisait
+        /// comme une boîte d'interface) : un émetteur au sol et le même retourné en haut, cœurs à la couleur du biome, et
+        /// entre les deux un tube d'énergie dont les traînées et les flèches défilent dans le sens de la nouvelle chute
+        /// (tuiles retournées pour un retour au sol). Même hauteur et même place que l'ancien.
+        /// </summary>
+        void MakeGravityTube(float x, bool up, BiomeTheme biome)
+        {
+            var g = Group(up ? "GravityUp" : "GravityDown", Vector2.zero);
+            float px = PixelScreen.Snap(x);
+            float y0 = PixelScreen.Snap(HeightAt(x)), y1 = y0 + 8f;
+            const float tile = 2f;                                   // une tuile de 80 px
+            var tint = biome.spark;
+            int n = Mathf.CeilToInt((y1 - y0) / tile);
+            for (int k = 0; k < n; k++)
+            {
+                // tuiles posées par le bas (montée) ou pendues par le haut et retournées (retour au sol)
+                var sr = Spr(g, "Field", theme.gravityField[0], new Vector2(px, up ? y0 + k * tile : y1 - k * tile), 11);
+                sr.flipY = !up;
+                sr.color = tint;
+                if (theme.gravityField.Length > 1) sr.gameObject.AddComponent<SpriteCycle>().Setup(theme.gravityField, 10f, 0f);
+            }
+            foreach (bool top in new[] { false, true })
+            {
+                var cap = Spr(g, "Cap", theme.gravityCap, new Vector2(px, top ? y1 : y0), 13);
+                cap.flipY = top;
+                if (theme.gravityGlow != null)
+                {
+                    var glow = Spr(g, "Glow", theme.gravityGlow, new Vector2(px, top ? y1 : y0), 14);
+                    glow.flipY = top;
+                    glow.color = Color.Lerp(tint, Color.white, 0.35f);
                 }
             }
         }

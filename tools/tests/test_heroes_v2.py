@@ -195,7 +195,9 @@ def test_hit_0_and_idle_share_horizontal_center_around_pivot(hero):
 @pytest.mark.parametrize("hero", HEROES)
 def test_grounded_poses_touch_bottom_row(hero):
     run_count = expected_families(hero)["run"]
-    grounded = ["idle", "crouch"] + [f"idle_{k}" for k in range(6)] + [f"run_{k}" for k in range(run_count)]
+    # course : les images 3 et 7 sont la phase en l'air du guide de poses (les deux pieds levés, ADR-051)
+    airborne = {3, 7} if run_count == 8 else set()
+    grounded = ["idle", "crouch"] + [f"idle_{k}" for k in range(6)] + [f"run_{k}" for k in range(run_count) if k not in airborne]
     for name in grounded:
         with Image.open(sprite_path(hero, name)) as im:
             a = np.asarray(im)

@@ -354,6 +354,9 @@ namespace Kenta.EditorTools
             t.stomperStomped = stomped.ToArray();
             t.drumFrames = Frames("Gen/world/drum_");
             t.orbFrames = Frames("Gen/world/orb_");
+            t.gravityCap = SprOrNull("Gen/world/gportal_cap.png");          // tools/gen-portal.py
+            t.gravityGlow = SprOrNull("Gen/world/gportal_glow.png");
+            t.gravityField = Frames("Gen/world/gportal_field_");
             t.vineKnot = SprOrNull("Gen/world/vine_knot.png");
             t.pixel = Spr("Gen/world/px.png");
             EditorUtility.SetDirty(t);

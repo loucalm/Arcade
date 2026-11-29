@@ -39,6 +39,12 @@ namespace Kenta.Level
         public Sprite[] drumFrames;
         [Tooltip("Note de saut qui pulse.")]
         public Sprite[] orbFrames;
+        [Tooltip("Portail de gravité (tools/gen-portal.py) : émetteur posé au sol, retourné en haut.")]
+        public Sprite gravityCap;
+        [Tooltip("Cœur lumineux de l'émetteur, blanc, teinté à la couleur du biome.")]
+        public Sprite gravityGlow;
+        [Tooltip("Champ entre les émetteurs : tuiles de 2 u qui se raccordent, 4 images qui défilent vers le haut.")]
+        public Sprite[] gravityField;
         [Tooltip("Nœud de la liane.")]
         public Sprite vineKnot;
 

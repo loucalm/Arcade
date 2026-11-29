@@ -26,6 +26,7 @@ import numpy as np
 from PIL import Image
 
 from stabilize import stabilize_hero  # même dossier : cycles recalés (tête, pieds), voir stabilize.py
+from run_legs import HEROES as RUN_LEGS, run_frames  # course : jambes dessinées par code sur une vraie foulée
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -945,6 +946,38 @@ def build_ryo(src_dir):
     return res
 
 
+def _extract_run_sheet(rgb, fg, idle):
+    """Course en 8 poses (planche 2 × 4 du guide de poses, ADR-051 : Antigravity, 29/11). Deux différences avec les
+    autres planches : (1) l'échelle est calée pour que les poses au sol aient la hauteur de l'attente du héros (le
+    générateur ne dessine pas toujours à la même taille) ; (2) chaque pose garde sa hauteur dans sa rangée : la phase
+    en l'air (poses 3 et 7, les deux pieds levés) décolle du sol au lieu d'y être reposée."""
+    rows = _split_rows_by_valleys(fg, 2)
+    cells = []
+    for (y0, y1) in rows:
+        for (x0, x1) in split_row_by_valleys(fg[y0:y1], 4):
+            sub = keep_largest_component(fg[y0:y1, x0:x1])
+            ys = np.where(sub.any(axis=1))[0]
+            cells.append(((y0, y1, x0, x1), sub, int(ys[0]) + y0, int(ys[-1]) + y0))
+    grounds = []
+    for r in range(len(rows)):
+        grounds += [max(c[3] for c in cells[r * 4:(r + 1) * 4])] * 4
+    heights = [c[3] - c[2] + 1 for c, g in zip(cells, grounds) if g - c[3] <= 6]       # poses au sol
+    target = CH - (idle.getbbox()[1] if idle is not None and idle.getbbox() else 18)
+    sc = target / float(np.median(heights))
+    frames = []
+    for k, (((y0, y1, x0, x1), sub, _top, bot), g) in enumerate(zip(cells, grounds)):
+        spr = downsample_crisp(rgb[y0:y1, x0:x1], sub, sc)
+        # seules les poses en l'air du guide (3 et 7) décollent, de la moitié de l'envol dessiné (en entier, la tête
+        # sautait de 7 à 10 px) ; les autres sont au sol, même si la planche les dessine un peu au-dessus de la ligne
+        lift = int(round((g - bot) * sc * 0.5)) if k % 4 == 3 else 0
+        frames.append(place_in_canvas(spr, dy=lift))
+    # la tête au même endroit d'une pose à l'autre (centrer l'image entière la décalait : katana, jambe tendue)
+    from stabilize import alpha, head_cx, head_top, shift_x
+    cxs = [head_cx(alpha(im), head_top(alpha(im))) for im in frames]
+    med = float(np.median(cxs))
+    return [shift_x(im, int(round(med - cx))) for im, cx in zip(frames, cxs)]
+
+
 def _find_gemini_sheet(src_dir, hero_id, sheet_name):
     gdir = os.path.join(src_dir, "gemini")
     for ext in (".png", ".jpg", ".jpeg"):
@@ -1070,23 +1103,12 @@ def apply_gemini_overrides(hero_id, res, src_dir):
     p_run = _find_gemini_sheet(src_dir, hero_id, "run")
     if p_run:
         rgb, fg = _load_gemini(p_run)
-        sc = base_scale * (1376.0 / rgb.shape[1])
-        rows = _split_rows_by_valleys(fg, 2)
-        frames = extract_grid(rgb, fg, rows, [4, 4], sc)
-        if hero_id == "ryo" and len(frames) == 8:
-            # Recolorise les pixels de cheveux/veste qui auraient dérivé sur la frame 5
-            r_list = []
-            for idx, (y0, y1) in enumerate(rows):
-                for c_idx, (x0, x1) in enumerate(split_row_by_valleys(fg[y0:y1], 4)):
-                    f_idx = idx * 4 + c_idx
-                    sub_rgb = _fix_ryo_colour_drift(rgb[y0:y1, x0:x1], fg[y0:y1, x0:x1]) if f_idx == 5 else rgb[y0:y1, x0:x1]
-                    sub_fg = keep_largest_component(fg[y0:y1, x0:x1])
-                    r_list.append(place_in_canvas(downsample_crisp(sub_rgb, sub_fg, sc)))
-            frames = r_list
+        frames = _extract_run_sheet(rgb, fg, res.get("idle"))
         # Supprime run_8 éventuel (ancien Ryo) pour garder un cycle propre à 8 frames
         res.pop("run_8", None)
         for k, im in enumerate(frames):
             res[f"run_{k}"] = im
+        res["_run_from_sheet"] = True        # planche du guide de poses : la phase en l'air n'est pas reposée au sol
 
     p_jl = _find_gemini_sheet(src_dir, hero_id, "jump_land")
     if p_jl:
@@ -1369,6 +1391,8 @@ def main():
     ap.add_argument("--anchors", default=ANCHORS_PATH)
     ap.add_argument("--preview", default=None)
     ap.add_argument("--no-stabilize", action="store_true", help="garder les cycles tels que découpés (sans stabilize.py)")
+    ap.add_argument("--legs", action="store_true",
+                    help="course de secours : jambes dessinées par code (run_legs.py) ; le style des héros s'y perd (29/11)")
     args = ap.parse_args()
 
     all_heroes = {
@@ -1380,8 +1404,13 @@ def main():
         apply_gemini_overrides(hid, frames, args.src)
         for name in [n for n in frames if is_vine(n)]:
             frames[name] = align_vine(frames[name])
-        if not args.no_stabilize:
+        frames.pop("_run_from_sheet", None)
+        if not args.no_stabilize:                # la course aussi : la planche fait sauter la tête de 7 à 10 px
             stabilize_hero(frames, hero=hid)
+        if args.legs and hid in RUN_LEGS:       # course de secours : haut du corps d'une image, jambes par code (run_legs.py)
+            cfg = RUN_LEGS[hid]
+            for k, im in enumerate(run_frames(frames[cfg["base"]], cfg)):
+                frames[f"run_{k}"] = im
     total = 0
     for hid, frames in all_heroes.items():
         save_hero(hid, frames, args.out)

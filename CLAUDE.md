@@ -47,6 +47,8 @@ tools/package-build.sh
 python3 tools/heros-v2/import.py   # stabilise aussi les cycles (stabilize.py ; mesure seule : stabilize.py --report)
 # Tremplin (drum_*) et cuirassé (stomper_*) « arcade » dessinés par code (ADR-050), puis menu Kenta > Installer les sprites…
 python3 tools/gen-bumps.py
+# Portail de gravité dessiné (émetteurs, tube d'énergie qui défile, ADR-051), puis menu Kenta > Installer les sprites…
+python3 tools/gen-portal.py
 # Danse des ennemis du PDF à une image (versions écrasée et étirée, ADR-039)
 python3 tools/gen-enemies.py
 # Après un changement de décor : vignettes des niveaux (écran de sélection)

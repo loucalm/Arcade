@@ -38,6 +38,7 @@ namespace Kenta.EditorTools
             else if (name.StartsWith("stomper_")) pivot = new Vector2(0.5f, 0f);                 // cuirassé (Gemini) : case commune, pieds en bas
             else if (name.StartsWith("bat_hang_")) pivot = new Vector2(0.5f, 1f);                // chauve-souris pendue : accrochée par le haut
             else if (name.StartsWith("bat_")) pivot = new Vector2(0.5f, 0f);                     // chauve-souris (Gemini) : case commune, bas de la case
+            else if (name.StartsWith("gportal_")) pivot = new Vector2(0.5f, 0f);                 // portail de gravité (tools/gen-portal.py) : émetteur et tuiles posés par le bas
             else if (name.StartsWith("drum_")) pivot = new Vector2(0.5f, 1f / 48f);              // tremplin d'arcade 44×48 (tools/gen-bumps.py, ADR-050) : changer avec DH
             else if (name == "panel") border = new Vector4(4, 4, 4, 4);
             else if (name == "plate") border = new Vector4(3, 3, 3, 3);
