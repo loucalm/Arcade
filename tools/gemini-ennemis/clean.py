@@ -13,7 +13,7 @@ s'échangent sans bouger.
 Sortie : out/controle.png ; avec --install :
   Pdf/enemy_<id>.png, _squash, _stretch, _hurt, _broken_0..2 (+ _broken.png = _broken_0)          (8 ennemis)
   Gen/world/bat_0..3 (vol), bat_hang_0..1 (pendue), bat_hurt, bat_broken ;
-  Gen/world/stomper_0..1, stomper_stomped_0..1, stomper_recover ; drum_0..2 ; orb_0..3 ; coin_0..4 ; vine_knot ;
+  Gen/world/orb_0..3 ; coin_0..4 ; vine_knot ;
   Gen/world/portal_post, portal_cap, portal_veil.
 Ensuite, dans Unity : menu Kenta > Installer les sprites des héros et des ennemis.
 
@@ -154,7 +154,9 @@ def build():
         for name, im in zip(ENEMY_FRAMES, group(a, fg, y0, y1, cols, smaller(target, scale))):
             files[f"Pdf/enemy_{eid}{name}.png"] = im
         files[f"Pdf/enemy_{eid}_broken.png"] = files[f"Pdf/enemy_{eid}_broken_0.png"]
-    for spec, align, cell in ((BAT, "center", True), (STOMPER, "bottom", True), (DRUM, "bottom", True),
+    # le tremplin (drum_*) et le cuirassé (stomper_*) sont dessinés par tools/gen-bumps.py depuis le 29/11 (ADR-050) :
+    # on ne les écrase plus avec ceux de la planche Gemini
+    for spec, align, cell in ((BAT, "center", True),
                               (ORB, "center", True), (COIN, "center", True), (KNOT, "center", False),
                               (PORTAL, "center", False)):
         y0, y1, cols, target = spec

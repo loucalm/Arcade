@@ -15,6 +15,8 @@ namespace Kenta.Rhythm
         [SerializeField] AudioClip jump, hit, kill, lum, land, hurt, checkpoint;
         [Tooltip("Mort du héros (die and retry, ADR-049) : explosion chiptune de tools/gen-sfx.py. Vide = le son « hurt ».")]
         [SerializeField] AudioClip death;
+        [Tooltip("Tremplin et cuirassé (ADR-050) : « boing » de ressort de tools/gen-sfx.py. Vide = le son de saut.")]
+        [SerializeField] AudioClip spring;
         [SerializeField, Min(1)] int voices = 12;
         [Tooltip("Grille de quantification en beats (0,25 = double-croche).")]
         [SerializeField] float quantizeBeats = 0.25f;
@@ -52,6 +54,7 @@ namespace Kenta.Rhythm
         public void Land() => Play(land, 1f, 0.5f, quantized: false);
         public void Hurt() => Play(hurt, 1f, 0.9f, quantized: false);
         public void Death() => Play(death != null ? death : hurt, 1f, 1f, quantized: false);
+        public void Spring() => Play(spring != null ? spring : jump, 1f, 0.8f);
         public void Checkpoint() => Play(checkpoint, 1f, 0.8f);
 
         /// <summary>Lum n°index d'une ligne : la note monte dans la gamme.</summary>

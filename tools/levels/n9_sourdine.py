@@ -132,6 +132,29 @@ def fill_on(P, times, pattern, kinds=("gap", "wall")):
             k += 1
 
 
+# Lasers lisibles (29/11, « 30 essais sans passer le deuxième laser ») : chacun a son décompte à lui, tic (-4), tic (-2),
+# ZAP (0), sur la pulsation du morceau. Donc : un laser seulement sur un temps du morceau (temps de jeu pair), 6 temps de
+# jeu au moins entre deux lasers (les décomptes ne se chevauchent plus : avant, 286, 288 et 290 se suivaient) et aucune
+# bascule d'écran (négatif, miroir, tête en bas) pendant l'annonce.
+SCREEN_CHANGES = (288, 304, 320, 336, 352, 368)
+LASER_GAP = 6.0
+# Un souffle de 3 temps par phrase du combat (rien à faire, aucun laser annoncé) : le point de reprise s'y pose. Sans lui,
+# les seuls moments calmes du combat étaient autour des lasers, et on reprenait au milieu d'un décompte.
+BREATHS = (313, 341, 373, 405)
+
+
+def on_song_beat(t):
+    """L'attaque t ramenée sur le temps du morceau le plus proche (à 0,05 temps de jeu près), sinon None."""
+    b = round(t / 2) * 2.0
+    return b if abs(t - b) <= 0.05 else None
+
+
+def laser_ok(t, lasers):
+    return (all(abs(t - l) >= LASER_GAP for l in lasers)
+            and all(not (t - 4.6 <= c <= t + 0.8) for c in SCREEN_CHANGES)
+            and all(not (x - 0.6 <= t <= x + 3 + 5.0) for x in BREATHS))
+
+
 def first(a, b, strong=0.0):
     """La première attaque de [a, b) (au-dessus de `strong`)."""
     xs = acc(a, b, strong)
@@ -202,18 +225,29 @@ def build():
 
     # ---- blanc 272-288 : la Sourdine arrive par la droite ; deux lasers d'essai
     L.boss(272, True)
-    P.block(270, 280)
-    P.jump(first(282, 284, 0.6), "laser")
-    P.jump(first(285.5, 287.5, 0.4), "laser")
+    P.block(270, 276)
+    lasers = [280.0, 286.0]                              # deux lasers bas d'essai, seuls, sur le temps (BIKE y frappe)
+    for t in lasers:
+        P.jump(t, "laser")
 
     # ---- combat 288-416 : lasers bas et hauts, notes noires, frappes, cuirassés
-    for i, t in enumerate(x for x in acc(288, 412, 0.8)):
-        if i % 4 == 0 and P.can_jump(t):
+    for x in BREATHS:
+        P.block(x, x + 3)
+    k = 0
+    for x in acc(288, 412, 0.8):
+        t = on_song_beat(x)
+        if t is None or not laser_ok(t, lasers):
+            continue
+        if k % 3 < 2 and P.can_jump(t):                  # deux lasers bas (sauter), puis un haut
             P.jump(t, "laser")
-        elif i % 4 == 2 and P.free(t, 1.0) and all(abs(t - j) >= 1.6 for j in P.jumps) \
+        elif k % 3 == 2 and P.free(t, 1.0) and all(abs(t - j) >= 1.6 for j in P.jumps) \
                 and all(abs(t - h) >= 1.0 for h in P.hits):
             L.laser(t, high=True)                        # rester au sol : le piège de lecture
             P.block(t - 0.7, t + 0.8)
+        else:
+            continue
+        lasers.append(t)
+        k += 1
     for t in acc(296, 412, 0.55)[::3]:                   # une note noire toutes les 3 attaques (5 avant le 27/11)
         if P.can_hit(t) and all(abs(t - j) >= 1.3 for j in P.jumps):
             L.note(t)                                    # crachée par la bouche, frappée en vol

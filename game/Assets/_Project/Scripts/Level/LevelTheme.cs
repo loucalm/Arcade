@@ -67,5 +67,7 @@ namespace Kenta.Level
         public Sprite noteGold;
         [Tooltip("Annonce sonore des lasers (tools/gen-sfx.py) : « tic » sur les temps avant le tir (aigu = laser haut, grave = laser bas), « zap » sur le tir.")]
         public AudioClip laserTick, laserFire;
+        [Tooltip("Charge du laser : monte du premier tic jusqu'au ZAP (0,85 s).")]
+        public AudioClip laserCharge;
     }
 }
