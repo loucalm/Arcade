@@ -200,16 +200,43 @@ namespace Kenta.Player
             FxPool.Instance?.Burst(new Vector2(x, 0.5f), burstColor, 14, 5f, 0.18f, 0.45f, 4f);
         }
 
+        /// <summary>
+        /// Mort façon arcade (ADR-049) : arrêt sur image sur l'image du coup, puis le héros éclate en anneau d'éclats de
+        /// pixels à ses couleurs (FX/DeathBurst) et disparaît ; Spawn le fait revenir. Sans l'effet (thème sans pixel),
+        /// l'ancienne gerbe et la pose « mort » de HeroAnimator.
+        /// </summary>
         public void Die()
         {
-            dead = true;                       // HeroAnimator montre la pose « mort »
+            dead = true;                       // HeroAnimator montre l'image du coup pendant l'arrêt sur image
             if (slash != null) slash.enabled = false;
             slashTimer = 0f;
             if (trail != null) trail.Clear();
+            var burst = level != null && level.Theme != null ? DeathBurst.Ensure(transform.parent, level.Theme.pixel) : null;
+            if (burst != null)
+            {
+                burst.Explode(new Vector2(transform.position.x, CenterWorldY()), Accent, HideOnDeath);
+                return;
+            }
             var p = (Vector2)transform.position + new Vector2(0f, 0.45f);
             FxPool.Instance?.Burst(p, burstColor, 40, 11f, 0.28f, 0.9f, 10f, 0.6f);
-            FxPool.Instance?.Burst(p, new Color(1f, 0.17f, 0.71f), 24, 8f, 0.22f, 0.7f, 8f, 0.4f);
             FxPool.Instance?.Burst(p, Color.white, 16, 7f, 0.18f, 0.5f, 6f);
+        }
+
+        /// <summary>Couleur du héros (celle de son bandeau, posée par RunManager.ApplyHero).</summary>
+        Color Accent => trail != null ? trail.Color : burstColor;
+
+        void HideOnDeath()
+        {
+            if (dead && visual != null) visual.gameObject.SetActive(false);
+            if (trail != null) trail.Clear();
+        }
+
+        /// <summary>Reprise après une mort : des éclats se rassemblent sur le héros (il court déjà).</summary>
+        public void PlayRespawnFx()
+        {
+            var burst = DeathBurst.Instance;
+            if (burst != null) burst.Gather(transform, new Vector2(0f, (inverted ? -1f : 1f) * standHeight * 0.5f), Accent);
+            squash = Squash(0.7f, 1.35f);
         }
 
         // Pas de physique d'au plus 1/60 s : sur la borne, une image longue (lag, ramasse-miettes du navigateur) faisait

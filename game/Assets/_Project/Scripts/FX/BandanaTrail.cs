@@ -34,6 +34,8 @@ namespace Kenta.FX
         const int Capacity = 128;
 
         public Color Color { get => color; set => color = value; }
+        /// <summary>Point d'attache depuis les pieds (u) : l'arrière du bandeau du héros (HeroSpriteSet.bandanaAnchor).</summary>
+        public Vector2 Anchor { get => anchor; set => anchor = value; }
 
         void Awake()
         {

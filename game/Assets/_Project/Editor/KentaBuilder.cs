@@ -159,6 +159,8 @@ namespace Kenta.EditorTools
             // difficulté dans l'ordre de l'écran du héros : reprise au point, reprise au début, une seule vie.
             // `lives` n'est pas touché : 0 = valeur du mode (10 vies, 5 essais), à régler dans l'inspecteur si besoin.
             RetryMode[] modes = { RetryMode.Checkpoint, RetryMode.Restart, RetryMode.OneLife };
+            string anchorFile = Path.Combine(Directory.GetParent(Application.dataPath).Parent.FullName, "tools/heros-v2/anchors.json");
+            var anchors = File.Exists(anchorFile) ? JsonUtility.FromJson<BandanaAnchorList>(File.ReadAllText(anchorFile)).items : new BandanaAnchor[0];
             var result = new HeroProfile[3];
             for (int i = 0; i < 3; i++)
             {
@@ -193,6 +195,8 @@ namespace Kenta.EditorTools
                 set.deathFrames = Frames(g + "death_");
                 set.airHitFrames = Frames(g + "airhit_");
                 set.portraits = Frames(g + "portrait_");
+                var anchor = anchors.FirstOrDefault(a => a.id == n);
+                set.bandanaAnchor = anchor != null ? new Vector2(anchor.x, anchor.y) : Vector2.zero;
                 EditorUtility.SetDirty(set);
                 var p = Asset<HeroProfile>(SoDir + $"Heroes/Hero_{names[i]}.asset");
                 p.displayName = names[i];
@@ -210,6 +214,9 @@ namespace Kenta.EditorTools
 
         [Serializable] class GuardianPos { public string id; public float x, y; }
         [Serializable] class GuardianList { public GuardianPos[] items; }
+        // point d'attache du bandeau des héros (tools/heros-v2/anchors.json, écrit par tools/heros-v2/import.py)
+        [Serializable] class BandanaAnchor { public string id; public float x, y; }
+        [Serializable] class BandanaAnchorList { public BandanaAnchor[] items; }
         [Serializable] class SunPos { public string id; public float x, y, set; }
         [Serializable] class SunList { public SunPos[] items; }
         // cratères de l'éruption (ADR-047) : JsonUtility ne lit pas les tableaux de tableaux, d'où l'objet Vent

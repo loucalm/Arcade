@@ -54,5 +54,7 @@ namespace Kenta.Player
         public Sprite[] airHitFrames;
         [Tooltip("Portraits 64×64 pour les menus : neutre, déterminé, victoire.")]
         public Sprite[] portraits;
+        [Tooltip("Point d'attache de la traînée du bandeau, en unités depuis le pivot (tools/heros-v2/anchors.json, mesuré par import.py) ; zéro = celui de BandanaTrail.")]
+        public Vector2 bandanaAnchor;
     }
 }

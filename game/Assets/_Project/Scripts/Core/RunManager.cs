@@ -337,7 +337,8 @@ namespace Kenta.Core
             Conductor.Instance.Play(song, cp, loop: false);
             Combo = 0;
             IsRunning = true;
-            CameraRig.Instance?.Flash(Color.white, 0.5f);
+            player.PlayRespawnFx();
+            CameraRig.Instance?.Flash(Color.white, 0.35f);
             OnStatsChanged?.Invoke();
         }
 
@@ -374,7 +375,8 @@ namespace Kenta.Core
             }
             Conductor.Instance.Play(song, start, loop: false);
             IsRunning = true;
-            CameraRig.Instance?.Flash(Color.white, 0.5f);
+            player.PlayRespawnFx();
+            CameraRig.Instance?.Flash(Color.white, 0.35f);
             OnRunStarted?.Invoke();                           // le HUD repart de zéro (score, intitulé, frise)
             OnStatsChanged?.Invoke();
         }
@@ -412,7 +414,12 @@ namespace Kenta.Core
         {
             if (hero == null) return;
             if (heroAnimator != null) heroAnimator.Sprites = hero.sprites;
-            if (bandana != null) bandana.Color = hero.accent;
+            if (bandana != null)
+            {
+                bandana.Color = hero.accent;
+                // la traînée part du nœud du bandeau de ce héros (les héros v2 ont la tête plus haut que la marionnette)
+                if (hero.sprites != null && hero.sprites.bandanaAnchor != Vector2.zero) bandana.Anchor = hero.sprites.bandanaAnchor;
+            }
             if (ActionSfx.Instance != null) ActionSfx.Instance.HeroHit = hero.hitSound;
         }
 
@@ -610,9 +617,10 @@ namespace Kenta.Core
 
             double deathBeat = Conductor.Instance.SongBeat;
             player.Die();
-            ActionSfx.Instance?.Hurt();
+            ActionSfx.Instance?.Death();
             CameraRig.Instance?.Shake(0.6f, 0.5f);
-            CameraRig.Instance?.Flash(new Color(0.88f, 0.14f, 0.27f), 0.8f);
+            CameraRig.Instance?.Punch(0.6f);
+            CameraRig.Instance?.Flash(Color.white, 0.45f);                    // 50 % au plus (photosensibilité)
             Conductor.Instance.Stop();
 
             // die and retry : une vie de moins ; la difficulté du héros dit la suite. La démo ne perd jamais de vie.
