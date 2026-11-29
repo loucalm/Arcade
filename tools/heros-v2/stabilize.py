@@ -124,9 +124,11 @@ def families(frames, name):
     return ks
 
 
-def stabilize_hero(frames, log=print, hero=""):
-    """Stabilise sur place les cycles d'un héros ({nom: image})."""
+def stabilize_hero(frames, log=print, hero="", skip=()):
+    """Stabilise sur place les cycles d'un héros ({nom: image}), sauf les familles de `skip`."""
     for fam, bob in CYCLES.items():
+        if fam in skip:
+            continue
         ks = families(frames, fam)
         if len(ks) < 3:
             continue

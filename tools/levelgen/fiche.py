@@ -91,5 +91,6 @@ class Fiche:
     mechanics: frozenset = ALL               # mécaniques autorisées
     margin_ms: float = 120.0                 # marge de survie minimale de chaque action, des deux côtés (ADR-024)
     margin_ranges: Optional[list] = None     # passages vérifiés à cette marge [(de, à)] ; None = tout le niveau
+    coin_octave: int = 0                     # registre des pièces : en octaves autour de la mélodie (-1 : un niveau grave, ADR-051)
     checkpoint_every: int = 8                # un point de reprise par phrase de N temps (ADR-033)
     biomes: dict = field(default_factory=dict)   # section → asset de biome (changement de monde ; vide = un thème)

@@ -54,7 +54,9 @@ def test_lums_play_notes_in_the_scale_of_the_song(name):
     for e in RESULTS[name][0]:
         if e["type"] == "lum_at":
             n = e["params"]["note"]
-            assert -9 <= n <= 10
+            engine.use(FICHES[name])
+            center = engine.register_center(engine.load_analysis())   # registre de la mélodie du morceau (ADR-051)
+            assert center - 6 <= engine.LUM_BASE_MIDI + n <= center + 7, (e["beat"], n, center)
             assert (engine.LUM_BASE_MIDI + n) % 12 in FICHES[name].scale
 
 

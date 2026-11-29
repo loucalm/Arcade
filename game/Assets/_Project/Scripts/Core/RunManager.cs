@@ -509,7 +509,8 @@ namespace Kenta.Core
         public void OnEnemyKilled(LevelObject enemy, double actionBeat)
         {
             ScoreAction(enemy, actionBeat, enemyPoints);
-            ActionSfx.Instance?.Kill();
+            if (enemy.hasNote) ActionSfx.Instance?.EnemyNote(enemy.note, enemy.beat);   // la mélodie du morceau, sur son temps
+            ActionSfx.Instance?.Kill(enemy.hasNote ? 0.45f : 1f);
             var biome = level.BiomeAt(enemy.beat);
             var color = biome != null ? biome.spark : Color.white;
             FxPool.Instance?.Burst(enemy.bounds.center, color, 26, 10f, 0.26f, 0.7f, 14f, 0.5f);
@@ -560,6 +561,7 @@ namespace Kenta.Core
         public void OnEnemyStomped(LevelObject enemy)
         {
             ActionSfx.Instance?.Spring();               // un tremplin, pas une mort : « boing » de ressort (ADR-050)
+            if (enemy.hasNote) ActionSfx.Instance?.EnemyNote(enemy.note, enemy.beat);   // et sa note de la mélodie
             var biome = level.BiomeAt(enemy.beat);
             FxPool.Instance?.Burst(new Vector2(enemy.bounds.center.x, enemy.bounds.yMax), biome != null ? biome.spark : Color.white, 18, 7f, 0.2f, 0.5f, 10f, 0.3f);
             CameraRig.Instance?.Punch(0.25f);

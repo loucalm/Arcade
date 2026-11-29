@@ -17,6 +17,12 @@ namespace Kenta.Rhythm
         [SerializeField] AudioClip death;
         [Tooltip("Tremplin et cuirassé (ADR-050) : « boing » de ressort de tools/gen-sfx.py. Vide = le son de saut.")]
         [SerializeField] AudioClip spring;
+        [Tooltip("Note pincée d'un ennemi tué (un la à 440 Hz, une octave sous la pièce), tools/gen-sfx.py.")]
+        [SerializeField] AudioClip enemyNote;
+        [Tooltip("Mêmes sons, plus graves (la 440 et 220 Hz pour la pièce, 110 Hz pour l'ennemi) : le jeu prend le plus proche de la note (ADR-051).")]
+        [SerializeField] AudioClip lumMid, lumLow, enemyNoteLow;
+        [Tooltip("Volume des pièces (0,55 jusqu'au 29/11 : trop fort, couvrait la musique).")]
+        [SerializeField, Range(0f, 1f)] float lumGain = 0.3f;
         [SerializeField, Min(1)] int voices = 12;
         [Tooltip("Grille de quantification en beats (0,25 = double-croche).")]
         [SerializeField] float quantizeBeats = 0.25f;
@@ -50,7 +56,19 @@ namespace Kenta.Rhythm
         public AudioClip HeroHit { get; set; }
 
         public void Hit() => Play(HeroHit != null ? HeroHit : hit, 1f, 0.6f);
-        public void Kill() => Play(kill, 1f, 0.9f);
+        public void Kill(float gain = 1f) => Play(kill, 1f, 0.9f * gain);
+
+        /// <summary>
+        /// Ennemi tué ou écrasé : la note de la mélodie à son temps (`semitones` par rapport au la de la pièce, comme les
+        /// pièces), en note pincée une octave plus bas, jouée sur le temps de l'ennemi (retour du 29/11 : des sons qui
+        /// viennent de la musique). Sans note ou sans son : rien.
+        /// </summary>
+        public void EnemyNote(int semitones, double beat)
+        {
+            // une octave sous la pièce : la 440 Hz = -12, la 110 Hz = -36 dans le repère de la pièce (la 880 Hz)
+            var clip = Pick(semitones - 12, enemyNote, -12, enemyNoteLow, -36, null, 0, out float pitch);
+            if (clip != null) PlayAtBeat(clip, pitch, 0.5f, beat);
+        }
         public void Land() => Play(land, 1f, 0.5f, quantized: false);
         public void Hurt() => Play(hurt, 1f, 0.9f, quantized: false);
         public void Death() => Play(death != null ? death : hurt, 1f, 1f, quantized: false);
@@ -62,15 +80,40 @@ namespace Kenta.Rhythm
             Play(lum, Mathf.Pow(2f, Pentatonic[Mathf.Clamp(index, 0, Pentatonic.Length - 1)] / 12f), 0.55f);
 
         /// <summary>Pièce qui joue une note de la mélodie : `semitones` par rapport au la du son de pièce.</summary>
-        public void LumNote(int semitones) => Play(lum, Mathf.Pow(2f, Mathf.Clamp(semitones, -24, 24) / 12f), 0.55f);
+        public void LumNote(int semitones) => Play(lum, Mathf.Pow(2f, Mathf.Clamp(semitones, -24, 24) / 12f), lumGain);
 
         /// <summary>
         /// Note de la pièce posée au temps `beat` de la chart, jouée sur ce temps-là (2026-11-27). On ramasse une pièce
         /// dès qu'on passe à moins du rayon de ramassage, soit environ 0,3 temps avant elle : la quantification à la
         /// double-croche la plus proche la faisait sonner une double-croche trop tôt, à chaque pièce.
         /// </summary>
-        public void LumNote(int semitones, double beat) =>
-            PlayAtBeat(lum, Mathf.Pow(2f, Mathf.Clamp(semitones, -24, 24) / 12f), 0.55f, beat);
+        public void LumNote(int semitones, double beat)
+        {
+            var clip = Pick(semitones, lum, 0, lumMid, -12, lumLow, -24, out float pitch);
+            PlayAtBeat(clip, pitch, lumGain, beat);
+        }
+
+        /// <summary>
+        /// Le son le plus proche de la note (`semitones` par rapport au la 880 Hz) parmi trois versions à des octaves
+        /// différentes (`baseA` … : leur note dans ce repère), et la transposition qui reste à faire. Une version absente
+        /// est ignorée.
+        /// </summary>
+        public static AudioClip Pick(int semitones, AudioClip a, int baseA, AudioClip b, int baseB, AudioClip c, int baseC, out float pitch)
+        {
+            semitones = Mathf.Clamp(semitones, -40, 24);
+            AudioClip best = null;
+            int bestBase = 0;
+            void Try(AudioClip clip, int bs)              // sans tableau : appelé à chaque pièce, rien n'est alloué
+            {
+                if (clip == null) return;
+                if (best == null || Mathf.Abs(semitones - bs) < Mathf.Abs(semitones - bestBase)) { best = clip; bestBase = bs; }
+            }
+            Try(a, baseA);
+            Try(b, baseB);
+            Try(c, baseC);
+            pitch = Mathf.Pow(2f, (semitones - bestBase) / 12f);
+            return best;
+        }
 
         /// <summary>Délai (s) jusqu'au temps `beat` (0 s'il est passé ou trop loin : plus d'une demi-mesure).</summary>
         public static double DelayUntil(double nowBeat, double beat, double secondsPerBeat, double maxBeats = 2.0)

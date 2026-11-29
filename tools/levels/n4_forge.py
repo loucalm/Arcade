@@ -234,6 +234,7 @@ FICHE = Fiche(
     analysis="n4_forge_analysis.json",
     build=build,
     zoom=480, zoom_wide=640, wide_on_refrains=True,     # plans larges sur les coups forts (la chaîne de tambours)
+    coin_octave=-1,                          # la lave est grave : les pièces une octave sous la mélodie (retour du 29/11)
     scale=(1, 4, 6, 8, 11),                  # do dièse mineur pentatonique (do#, mi, fa#, sol#, si)
     mechanics=frozenset({"gap", "wall", "step", "enemy", "stomp", "vine", "flyer", "orb", "gravity",
                          "bounce", "ramp", "glitch", "screen_flip", "screen_split"}),

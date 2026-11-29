@@ -62,6 +62,13 @@ MonoBehaviour:
   - {fileID: 21300000, guid: db9eda7ebbc924032bdcfe74dcd10b4d, type: 3}
   - {fileID: 21300000, guid: 61d7d798a8c864863ad2dc66ba77cd1d, type: 3}
   - {fileID: 21300000, guid: e68f07eb2078c450cbd1f02c14b61f0a, type: 3}
+  gravityCap: {fileID: 21300000, guid: 3759945cada4e49ed87b0e7290089526, type: 3}
+  gravityGlow: {fileID: 21300000, guid: d522fecebfd7941eab861f3504176802, type: 3}
+  gravityField:
+  - {fileID: 21300000, guid: ba20e700645024719bea20a518f2cd27, type: 3}
+  - {fileID: 21300000, guid: 25c252ad22a3742969739057d8cbb27d, type: 3}
+  - {fileID: 21300000, guid: f9bbafab17b0441d78a7a047a64d12cd, type: 3}
+  - {fileID: 21300000, guid: 2bee55127e41f4f81987fef2b1308d8c, type: 3}
   vineKnot: {fileID: 21300000, guid: e7aff4bb6e74b45b9a35bc87c0f1cd01, type: 3}
   sourdine:
     body: {fileID: 21300000, guid: 09e7c61d0e2ae41ed87b1c1e68855611, type: 3}

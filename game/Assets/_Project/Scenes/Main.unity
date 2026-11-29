@@ -2602,6 +2602,11 @@ MonoBehaviour:
   checkpoint: {fileID: 8300000, guid: 733821f8934694660ae04f46cee00666, type: 3}
   death: {fileID: 8300000, guid: 3e93a15ab886049f1a4c9b986f64fa79, type: 3}
   spring: {fileID: 8300000, guid: cae16272b50ab49f2bb750743c63277e, type: 3}
+  enemyNote: {fileID: 8300000, guid: b6770e2edb57c4f168ebbd9ac05ac32c, type: 3}
+  lumMid: {fileID: 8300000, guid: cebea4d648c6f4da1a26a4f3bd8b518c, type: 3}
+  lumLow: {fileID: 8300000, guid: f1ecbcc34fd344416b480c3b0d7bb853, type: 3}
+  enemyNoteLow: {fileID: 8300000, guid: 013b0d20815e9497baebcff217f033f8, type: 3}
+  lumGain: 0.3
   voices: 12
   quantizeBeats: 0.25
   volume: 0.8

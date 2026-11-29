@@ -36,7 +36,20 @@ save(os.path.join(out, "sfx_jump.wav"), sweep(320, 980, 0.12, 4, square))
 save(os.path.join(out, "sfx_hit.wav"), noise(0.07, 45, 0.9))
 save(os.path.join(out, "sfx_kill.wav"), mix(noise(0.16, 22, 0.6), [0.8 * x for x in sweep(520, 90, 0.16, 6)]))
 save(os.path.join(out, "sfx_slide.wav"), noise(0.22, 9, 0.25))
-save(os.path.join(out, "sfx_lum.wav"), mix(sweep(880, 880, 0.18, 14), [0.3 * x for x in sweep(1760, 1760, 0.18, 22)]))
+# Pièce (29/11, « un bruit de pièce, pas un son de la musique ») : une clochette, la 880 Hz. Cloche FM (porteuse et
+# modulante au rapport 1:3,5, indice qui retombe : l'attaque brille puis le son s'arrondit), plus un éclat à l'octave au
+# tout début. Le jeu la transpose sur la note de la mélodie du morceau à la place de la pièce (LumNote).
+def bell(f, dur=0.42):
+    n = int(SR * dur)
+    out = []
+    for i in range(n):
+        t = i / SR
+        env = math.exp(-t * 7.5) * min(1.0, i / 40)
+        idx = 2.2 * math.exp(-t * 14)
+        m = math.sin(2 * math.pi * f * 3.5 * t)
+        out.append(env * (math.sin(2 * math.pi * f * t + idx * m) + 0.35 * math.sin(4 * math.pi * f * t) * math.exp(-t * 30)))
+    return out
+save(os.path.join(out, "sfx_lum.wav"), bell(880))
 save(os.path.join(out, "sfx_land.wav"), sweep(140, 50, 0.07, 10))
 save(os.path.join(out, "sfx_hurt.wav"), sweep(260, 55, 0.4, 3, lambda ph: (ph / math.pi % 2) - 1))
 save(os.path.join(out, "sfx_checkpoint.wav"), sweep(523, 523, 0.12, 5) + sweep(784, 784, 0.3, 6))
@@ -84,4 +97,24 @@ def charge(dur=0.85):
         out.append(square(ph) * trem * (0.25 + 0.75 * t) * min(1, i / 200))
     return out
 save(os.path.join(out, "sfx_laser_charge.wav"), charge())
+# Ennemi tué (29/11) : une note pincée, la 440 Hz (une octave sous la pièce), transposée en jeu sur la note de la
+# mélodie au temps de l'ennemi (EnemyNote). Carré à filtre qui se ferme vite, plus un coup grave : du corps, pas un bip.
+def pluck(f, dur=0.3):
+    n = int(SR * dur)
+    out, ph, lp = [], 0.0, 0.0
+    for i in range(n):
+        t = i / SR
+        ph += 2 * math.pi * f / SR
+        raw = square(ph) * 0.6 + math.sin(ph * 0.5) * 0.5
+        k = 0.05 + 0.6 * math.exp(-t * 28)              # filtre qui se ferme : l'attaque claque, la note s'arrondit
+        lp += k * (raw - lp)
+        out.append(lp * math.exp(-t * 9) * min(1.0, i / 30))
+    return out
+save(os.path.join(out, "sfx_enemy_note.wav"), pluck(440))
+# Registres graves (29/11 : « au niveau de lave, la pièce fait un bruit aigu alors que le niveau est grave ») : les notes
+# suivent maintenant le registre de la mélodie de chaque morceau ; le jeu prend la version la plus proche de la note,
+# pour ne jamais transposer de plus d'une demi-octave (transposée de 2 octaves, la clochette devenait molle et longue).
+save(os.path.join(out, "sfx_lum_mid.wav"), bell(440, 0.5))
+save(os.path.join(out, "sfx_lum_low.wav"), bell(220, 0.6))
+save(os.path.join(out, "sfx_enemy_note_low.wav"), pluck(110, 0.36))
 print("ok")

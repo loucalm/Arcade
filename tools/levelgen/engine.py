@@ -737,8 +737,18 @@ def load_analysis():
         return json.load(f)
 
 
+def register_center(song):
+    """Centre (MIDI) du registre des pièces : la hauteur médiane de la mélodie du morceau, décalée de `coin_octave`.
+    Avant le 29/11, toutes les pièces sonnaient autour du la aigu (880 Hz) : une pièce aiguë sur un niveau grave (la
+    Forge) ne collait pas à la musique."""
+    mel = sorted(m for m in song["melody"] if m is not None)
+    med = mel[len(mel) // 2] if mel else LUM_BASE_MIDI
+    return med + 12 * getattr(FICHE, "coin_octave", 0)
+
+
 def note_for(beat, song):
-    """Note de la pièce : la mélodie du morceau à ce moment, ramenée dans la pentatonique, autour du la."""
+    """Note de la pièce : la mélodie du morceau à ce moment, ramenée dans la gamme du niveau et dans le registre de la
+    mélodie (à une demi-octave près autour de `register_center`). En demi-tons par rapport au la 880 Hz du son de pièce."""
     mel = song["melody"]
     k = max(0, min(len(mel) - 1, int(round(beat * 4))))
     m = None
@@ -752,12 +762,27 @@ def note_for(beat, song):
     if m is None:
         return 0
     best = min(range(m - 6, m + 7), key=lambda c: (c % 12 not in PENTA, abs(c - m)))
-    s_ = best - LUM_BASE_MIDI
-    while s_ > 10:
-        s_ -= 12
-    while s_ < -9:
-        s_ += 12
-    return s_
+    center = song.get("_coin_center")
+    if center is None:
+        center = song["_coin_center"] = register_center(song)
+    while best > center + 7:
+        best -= 12
+    while best < center - 6:
+        best += 12
+    return best - LUM_BASE_MIDI
+
+
+def add_enemy_notes(events, song):
+    """Chaque ennemi porte la note de la mélodie à son temps (comme les pièces) : tué, il la joue en note pincée, une
+    octave sous la pièce (`ActionSfx.EnemyNote`). Frapper en rythme rejoue la mélodie du morceau (retour du 29/11 :
+    des sons qui viennent de la musique et récompensent l'action). Ne change rien au jeu."""
+    for e in events:
+        if e["type"] == "enemy":
+            p = dict(e.get("params") or {})
+            p["hasNote"] = True
+            p["note"] = note_for(e["beat"], song)
+            e["params"] = p
+    return events
 
 
 def track_at(track, beats, beat):
@@ -1082,6 +1107,7 @@ def generate(fiche):
     events, rail, err = resolve(built, song)
     if err:
         return events, rail, {}, [f"autoplay : {err}"]
+    events = add_enemy_notes(events, song)
     problems = lint(events) + check_mechanics(built)
     stats = {}
     for fps in (60, 30):
