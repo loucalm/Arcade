@@ -60,4 +60,28 @@ rng = random.Random(29)
 save(os.path.join(out, "sfx_death.wav"), mix(sweep(1400, 700, 0.05, 30, square),
                                              [0.9 * x for x in sweep(520, 45, 0.42, 4, square)],
                                              [0.8 * x for x in noise(0.42, 7, 0.55)]))
+# Tremplin et cuirassé (bloc 3, 2026-11-29) : « boing » de ressort, une note qui monte avec un vibrato rapide.
+def boing(dur=0.28):
+    n = int(SR * dur)
+    out, ph = [], 0.0
+    for i in range(n):
+        t = i / n
+        f = 220 + 520 * (1 - (1 - t) ** 3) + 40 * math.sin(2 * math.pi * 32 * i / SR) * (1 - t)
+        ph += 2 * math.pi * f / SR
+        out.append((0.8 * math.sin(ph) + 0.35 * square(ph * 2)) * math.exp(-t * 4) * min(1, i / 80))
+    return out
+save(os.path.join(out, "sfx_spring.wav"), boing())
+# Charge du laser (niveau 9, 2026-11-29) : 0,85 s (4 temps de grille à 280 BPM), une note qui monte de plus en plus vite avec
+# un trémolo qui s'accélère : elle finit pile sur le ZAP.
+def charge(dur=0.85):
+    n = int(SR * dur)
+    out, ph = [], 0.0
+    for i in range(n):
+        t = i / n
+        f = 160 + 1100 * t ** 2.2
+        ph += 2 * math.pi * f / SR
+        trem = 0.55 + 0.45 * math.sin(2 * math.pi * (8 + 40 * t) * i / SR)
+        out.append(square(ph) * trem * (0.25 + 0.75 * t) * min(1, i / 200))
+    return out
+save(os.path.join(out, "sfx_laser_charge.wav"), charge())
 print("ok")

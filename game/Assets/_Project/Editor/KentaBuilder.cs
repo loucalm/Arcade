@@ -331,6 +331,7 @@ namespace Kenta.EditorTools
                 // annonce sonore des lasers (tools/gen-sfx.py) : tics sur les temps avant le tir, zap sur le tir
                 laserTick = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_Project/Audio/Sfx/sfx_laser_tick.wav"),
                 laserFire = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_Project/Audio/Sfx/sfx_laser_fire.wav"),
+                laserCharge = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_Project/Audio/Sfx/sfx_laser_charge.wav"),
             };
             t.flyerFrames = Enumerable.Range(0, 4).Select(i => Spr($"Gen/world/bat_{i}.png")).ToArray();   // tools/gen-bat.py
             t.flyer = t.flyerFrames[0] != null ? t.flyerFrames[0] : Spr("Pdf/enemy_chauve.png");   // ennemi volant commun

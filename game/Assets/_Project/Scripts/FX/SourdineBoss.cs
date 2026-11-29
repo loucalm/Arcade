@@ -71,7 +71,7 @@ namespace Kenta.FX
         readonly SpriteRenderer[] eyes = new SpriteRenderer[2];
         readonly SpriteRenderer[] pupils = new SpriteRenderer[2];
         Vector2[] noteTargets;
-        // repères sonores des lasers, triés : beat, son (0 = tic, 1 = zap), laser haut ; curseur recalé après une reprise
+        // repères sonores des lasers, triés : beat, son (0 = tic, 1 = zap, 2 = charge qui monte), laser haut ; curseur recalé après une reprise
         double[] cueBeats;
         byte[] cueKinds;
         bool[] cueHigh;
@@ -109,10 +109,11 @@ namespace Kenta.FX
         void BuildCues()
         {
             var lasers = level.Lasers;
-            int n = lasers.Count * (TickBeats.Length + 1);
+            int n = lasers.Count * (TickBeats.Length + 2);
             var list = new System.Collections.Generic.List<(double beat, byte kind, bool high)>(n);
             foreach (var l in lasers)
             {
+                list.Add((l.beat + TickBeats[0], 2, l.lane == 1));            // charge qui monte jusqu'au ZAP
                 foreach (var tb in TickBeats) list.Add((l.beat + tb, 0, l.lane == 1));
                 list.Add((l.beat, 1, l.lane == 1));
             }
@@ -139,7 +140,9 @@ namespace Kenta.FX
             {
                 int i = cueCursor++;
                 if (cueBeats[i] < beat - 0.15) continue;                         // déjà passé (départ en cours de niveau)
-                if (cueKinds[i] == 0)
+                if (cueKinds[i] == 2)
+                    ActionSfx.Instance.PlayAtBeat(art.laserCharge, 1f, 0.55f, cueBeats[i]);
+                else if (cueKinds[i] == 0)
                     ActionSfx.Instance.PlayAtBeat(art.laserTick, cueHigh[i] ? TickHighPitch : TickLowPitch, 0.75f, cueBeats[i]);
                 else
                     ActionSfx.Instance.PlayAtBeat(art.laserFire, 1f, 0.85f, cueBeats[i]);

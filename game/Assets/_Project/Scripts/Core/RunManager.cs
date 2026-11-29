@@ -559,7 +559,7 @@ namespace Kenta.Core
         /// <summary>Ennemi cuirassé écrasé : effets seulement (le jugement vient de l'appui du grand rebond).</summary>
         public void OnEnemyStomped(LevelObject enemy)
         {
-            ActionSfx.Instance?.Land();                 // un tremplin, pas une mort
+            ActionSfx.Instance?.Spring();               // un tremplin, pas une mort : « boing » de ressort (ADR-050)
             var biome = level.BiomeAt(enemy.beat);
             FxPool.Instance?.Burst(new Vector2(enemy.bounds.center.x, enemy.bounds.yMax), biome != null ? biome.spark : Color.white, 18, 7f, 0.2f, 0.5f, 10f, 0.3f);
             CameraRig.Instance?.Punch(0.25f);

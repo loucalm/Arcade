@@ -706,6 +706,41 @@ def build_kenta(src_dir):
     return res
 
 
+# Coup d'Aiko (retour du 29/11 : « Aiko fait du bruit dans son attaque ») : la planche dessine une traînée grise floue
+# (hit_2) et des éclats gris dentelés autour de la lame (hit_3), qui se lisaient comme du bruit, et la traînée grise
+# masquait l'arc. On efface ces gris (et, sur hit_2, tout ce qui reste au-dessus et devant la garde), puis on retrace
+# une lame nette ; l'arc est tracé ensuite, il se remplit à leur place. Coordonnées dans la toile de 96 px (avant
+# l'élargissement à 160).
+AIKO_SMEAR = {  # image : zone des gris (x0, y0, x1, y1), zone vidée entièrement ou None, lame (garde → pointe)
+    2: ((38, 0, 84, 25), (64, 0, 84, 25), ((66, 25), (70, 13))),
+    3: ((53, 28, 93, 50), None, ((72, 41), (84, 46))),
+}
+BLADE, BLADE_HI, BLADE_INK = (206, 212, 224), (240, 244, 250), (26, 22, 38)
+
+
+def clean_aiko_smear(im, k):
+    if k not in AIKO_SMEAR:
+        return im
+    (x0, y0, x1, y1), wipe, ((bx0, by0), (bx1, by1)) = AIKO_SMEAR[k]
+    a = np.array(im.convert("RGBA"))
+    z = a[y0:y1, x0:x1].astype(np.int32)
+    chroma = z[:, :, :3].max(axis=-1) - z[:, :, :3].min(axis=-1)
+    luma = z[:, :, :3].mean(axis=-1)
+    a[y0:y1, x0:x1][(chroma < 30) & (luma > 120) & (luma <= 235)] = 0
+    if wipe:
+        wx0, wy0, wx1, wy1 = wipe
+        a[wy0:wy1, wx0:wx1] = 0
+    n = max(abs(bx1 - bx0), abs(by1 - by0))
+    pts = [(round(bx0 + (bx1 - bx0) * i / n), round(by0 + (by1 - by0) * i / n)) for i in range(n + 1)]
+    for x, y in pts:                                   # encre sous la lame
+        for dx, dy in ((0, 1), (1, 1)):
+            if a[y + dy, x + dx, 3] == 0:
+                a[y + dy, x + dx] = (*BLADE_INK, 255)
+    for i, (x, y) in enumerate(pts):
+        a[y, x] = (*(BLADE_HI if i % 3 == 0 else BLADE), 255)
+    return Image.fromarray(a, "RGBA")
+
+
 def build_aiko(src_dir):
     sc = SCALES["aiko"]
     res = {}
@@ -758,7 +793,7 @@ def build_aiko(src_dir):
     ]
     hits = extract_custom_boxes(rgb7, fg7, hit_boxes, sc["hit"], keep_biggest=True)
     for k, im in enumerate(hits):
-        res[f"hit_{k}"] = widen_hit_frame(im, k)
+        res[f"hit_{k}"] = widen_hit_frame(clean_aiko_smear(im, k), k)
 
     # 4. Climb (8) & Descend (8)
     rgb11 = load_rgb(src_dir, "iage11.jpeg")
@@ -804,6 +839,17 @@ def build_aiko(src_dir):
     return res
 
 
+def trim_above_hair(im, white=170):
+    """Efface tout ce qui dépasse au-dessus de la première rangée de cheveux blancs (Ryo). Retour du 29/11 : sur la chute
+    (fall_1, et fall_2 qui en dérive), les deux pans du bandeau pointaient tout droit vers le haut, comme des cornes."""
+    a = np.array(im.convert("RGBA"))
+    hair = (a[:, :, :3].min(axis=-1) > white) & (a[:, :, 3] >= 128)
+    rows = np.nonzero(hair.any(axis=1))[0]
+    if len(rows):
+        a[:rows[0]] = 0
+    return Image.fromarray(a, "RGBA")
+
+
 def build_ryo(src_dir):
     sc = SCALES["ryo"]
     res = {}
@@ -823,8 +869,9 @@ def build_ryo(src_dir):
         res[f"jump_{k}"] = im
     bot8 = extract_grid(rgb8, fg8, [(362, 768)], [4], sc["jump"])
     res["fall_0"] = jump[6]
-    res["fall_1"] = bot8[2]
-    res["fall_2"] = synth_flutter_variant(bot8[2], tail_dx=1, tail_dy=-1)
+    fall1 = trim_above_hair(bot8[2])
+    res["fall_1"] = fall1
+    res["fall_2"] = synth_flutter_variant(fall1, tail_dx=1, tail_dy=-1)
     res["crouch"] = bot8[3]
 
     # 3. Hit (6)

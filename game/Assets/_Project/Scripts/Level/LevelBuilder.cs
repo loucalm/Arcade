@@ -1252,10 +1252,13 @@ namespace Kenta.Level
         GameObject MakeBounce(Vector2 pos, BiomeTheme biome)
         {
             var t = Group("Bounce", pos);
-            // tambour-tremplin dessiné (Gemini) : peau blanche tendue, chevron « rebond » ; sinon le tambour du biome
-            var drum = theme.drumFrames != null && theme.drumFrames.Length > 0 && theme.drumFrames[0] != null ? theme.drumFrames[0] : biome.block;
+            // tremplin d'arcade (tools/gen-bumps.py, ADR-050) : plateau rouge à flèches, ressort, boîtier ; au rebond, ses
+            // images écrasé → détendu → repos (StompFrames) ; sinon le tambour du biome, qui s'enfonce (PressBump)
+            bool framed = theme.drumFrames != null && theme.drumFrames.Length >= 3 && theme.drumFrames[0] != null;
+            var drum = framed ? theme.drumFrames[0] : theme.drumFrames != null && theme.drumFrames.Length > 0 && theme.drumFrames[0] != null ? theme.drumFrames[0] : biome.block;
             var sr = Spr(t, "Sprite", drum, Vector2.zero, 10);
-            sr.gameObject.AddComponent<PressBump>();
+            if (framed) sr.gameObject.AddComponent<StompFrames>().Setup(sr, new[] { theme.drumFrames[1], theme.drumFrames[2], theme.drumFrames[0] });
+            else sr.gameObject.AddComponent<PressBump>();
             return t.gameObject;
         }
 

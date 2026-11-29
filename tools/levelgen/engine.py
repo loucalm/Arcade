@@ -40,8 +40,8 @@ MIN_PRESS_WINDOW_S = 0.095                   # ≥ 95 ms sur le buffer de saut /
 LEDGE_ASSIST = 0.4                           # pieds à moins de 0,4 u sous le haut d'une marche ou d'un mur : on passe dessus
 STEP_FACE = 0.25
 MAX_RISE = 1.0
-LASER_START, LASER_LENGTH = 0.3, 0.4            # laser de la Sourdine : dangereux de beat + 0,3 à beat + 0,7 (sommet du saut)
-LASER_LOW_CLEAR, LASER_HIGH_CLEAR = 0.35, 0.6   # bas : pieds au moins 0,35 u au-dessus du sol ; haut : au plus 0,6 u
+LASER_START, LASER_LENGTH = 0.45, 0.1           # laser de la Sourdine : dangereux de beat + 0,45 à + 0,55 (sommet du saut ; PlayerController, ADR-048)
+LASER_LOW_CLEAR, LASER_HIGH_CLEAR = 0.2, 0.6    # bas : pieds au moins 0,2 u au-dessus du sol ; haut : au plus 0,6 u
 LUM_LANE_Y = (0.45, 1.9, 2.4)
 PICKUP = 1.0                                 # rayon de ramassage d'une pièce (PlayerController.pickupRadius)
 COIN_CLEARANCE = 1.1                         # pas de pièce à moins de 1,1 u du centre d'un ennemi (on ne voit plus l'ennemi)
@@ -53,6 +53,7 @@ HUMAN_JITTER_MS = 40.0                       # tout le niveau survit à des appu
 ENEMY_LEAD_MS = 600.0                        # le rail cherche à montrer chaque ennemi 600 ms avant son coup…
 MIN_LEAD_MS = 400.0                          # … et le générateur refuse un ennemi vu moins de 400 ms avant
 CHECKPOINT_LEAD_MS = 500.0                   # un point de reprise laisse 500 ms avant la prochaine action (+ 0,7 s de pose de mort)
+LASER_CP_BEFORE = 5.0                       # pas de point de reprise dans les 5 temps avant un laser ni pendant son tir
 
 # Réglages du niveau en cours (posés par use)
 FICHE = None
@@ -657,8 +658,13 @@ def checkpoints(events, track):
         i = min(max(0, bisect.bisect_left(beats, b)), len(track) - 1)
         return track[i]
 
+    # un laser du boss s'annonce 4,5 temps de grille avant le tir (SourdineBoss.WarnBeats) : reprendre au milieu de son
+    # décompte (tic, tic, ZAP) le rendait illisible ; on reprend avant l'annonce ou après le tir
+    lasers = [e["beat"] for e in events if e["type"] == "laser"]
+
     def busy(b):
-        return any(b - 0.25 <= a < b + CHECKPOINT_LEAD for a in actions)
+        return (any(b - 0.25 <= a < b + CHECKPOINT_LEAD for a in actions)
+                or any(l - LASER_CP_BEFORE <= b <= l + 0.6 for l in lasers))
 
     out = [0.0]
     for c in range(CHECKPOINT_EVERY, NB - CHECKPOINT_EVERY, CHECKPOINT_EVERY):

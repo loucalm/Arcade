@@ -680,20 +680,27 @@ namespace Kenta.Player
                 if (System.Math.Abs(LastJumpPressBeat - o.beat) <= 0.5) run.OnObstacleCleared(o, LastJumpPressBeat);
                 else pendingBounce = o;
                 squash = Squash(0.7f, 1.35f);
-                ActionSfx.Instance?.Jump();
+                ActionSfx.Instance?.Spring();                                  // « boing » de ressort (ADR-050)
                 CameraRig.Instance?.Shake(0.12f, 0.12f);
                 CameraRig.Instance?.Punch(0.3f);
                 FxPool.Instance?.Burst(new Vector2(o.bounds.center.x, o.bounds.yMax), Color.white, 14, 6f, 0.15f, 0.4f, 4f, 0f);
-                var press = o.view != null ? o.view.GetComponentInChildren<PressBump>() : null;
-                if (press != null) press.Press();
+                if (o.view != null)
+                {
+                    var press = o.view.GetComponentInChildren<PressBump>();
+                    if (press != null) press.Press();
+                    var frames = o.view.GetComponentInChildren<StompFrames>();  // tremplin : écrasé → détendu → repos
+                    if (frames != null) frames.Press();
+                }
                 return;
             }
         }
 
-        // Laser de la Sourdine (même règle que tools/levelgen/engine.py) : il brûle de beat + 0,3 à beat + 0,3 + durée,
-        // au sommet d'un saut lancé sur le temps. Bas : les pieds doivent être à 0,35 u au moins au-dessus du sol ;
-        // haut : à 0,6 u au plus (on reste au sol).
-        public const float LaserStart = 0.3f, LaserLength = 0.4f, LaserLowClear = 0.35f, LaserHighClear = 0.6f;
+        // Laser de la Sourdine (même règle que tools/levelgen/engine.py) : il ne blesse que pendant un éclair court, de
+        // beat + 0,45 à beat + 0,55, au sommet d'un saut lancé sur le « ZAP » (temps du laser). Bas : les pieds doivent être
+        // à 0,2 u au moins au-dessus du sol ; haut : à 0,6 u au plus (on reste au sol). Avant le 29/11 (0,3 → 0,7 et
+        // 0,35 u), un saut de 0,21 s à 280 BPM ne passait qu'à ±51 ms près : 30 essais sans passer le 2e laser. Désormais
+        // ±89 ms (ADR-048).
+        public const float LaserStart = 0.45f, LaserLength = 0.1f, LaserLowClear = 0.2f, LaserHighClear = 0.6f;
         int laserCursor;
         readonly LevelObject laserJudge = new() { kind = LevelObjectKind.Gap };
 

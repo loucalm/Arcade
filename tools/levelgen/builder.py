@@ -125,10 +125,14 @@ class Level:
         """L'image se retourne : « mirror » (on court vers la gauche), « up » (tête en bas), « both », « none »."""
         self.add(beat, "screen_flip", variant=mode)
 
-    def laser(self, beat, high=False, length=0.4):
-        """Laser de la Sourdine (boss à droite de l'écran), sur toute la largeur : annoncé (œil, tirets rouges), il tire
-        sur le temps et brûle de beat + 0,3 à beat + 0,3 + length. Bas : sauter sur le temps. Haut : rester au sol."""
-        self.add(beat, "laser", lane=1 if high else 0, length=length)
+    def laser(self, beat, high=False, length=None):
+        """Laser de la Sourdine (boss à droite de l'écran), sur toute la largeur : annoncé (tic, tic, ZAP), il tire sur le
+        temps et ne blesse que de beat + LASER_START à beat + LASER_START + length (éclair au sommet du saut, ADR-048).
+        Bas : sauter sur le ZAP. Haut : rester au sol. Sans `length`, la durée par défaut du jeu (LASER_LENGTH)."""
+        if length is None:
+            self.add(beat, "laser", lane=1 if high else 0)
+        else:
+            self.add(beat, "laser", lane=1 if high else 0, length=length)
 
     def boss(self, beat, on):
         """La Sourdine entre (on) ou sort par la droite de l'écran."""
