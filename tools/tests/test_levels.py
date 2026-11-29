@@ -56,8 +56,13 @@ def test_lums_play_notes_in_the_scale_of_the_song(name):
             n = e["params"]["note"]
             engine.use(FICHES[name])
             center = engine.register_center(engine.load_analysis())   # registre de la mélodie du morceau (ADR-051)
-            assert center - 6 <= engine.LUM_BASE_MIDI + n <= center + 7, (e["beat"], n, center)
-            assert (engine.LUM_BASE_MIDI + n) % 12 in FICHES[name].scale
+            midi = engine.LUM_BASE_MIDI + n
+            assert center - 6 <= midi <= center + 12, (e["beat"], n, center)
+            chroma = engine.load_chroma()
+            if chroma is not None:                                     # une note de l'accord qui sonne à ce temps
+                assert midi % 12 in engine.coin_tones(chroma, e["beat"]), (e["beat"], n)
+            else:
+                assert midi % 12 in FICHES[name].scale
 
 
 @pytest.mark.parametrize("name", NAMES)

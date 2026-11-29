@@ -772,6 +772,65 @@ def note_for(beat, song):
     return best - LUM_BASE_MIDI
 
 
+def load_chroma():
+    """Les notes qui sonnent dans le morceau, par double-croche (tools/chroma-song.py) ; None sans fichier."""
+    path = ANALYSIS.replace("_analysis.json", "_chroma.json")
+    if not os.path.exists(path):
+        return None
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)["chroma"]
+
+
+def chord_at(chroma, beat, width=0.5):
+    """Classes de hauteur de l'accord qui sonne de `beat` à `beat + width` : les plus fortes, de la plus forte à la plus
+    faible (au plus 3, chacune au moins à 55 % de la plus forte)."""
+    k0 = max(0, min(len(chroma) - 1, int(round(beat * 4))))
+    k1 = max(k0 + 1, min(len(chroma), int(round((beat + width) * 4))))
+    v = [sum(chroma[k][pc] for k in range(k0, k1)) for pc in range(12)]
+    top = max(v) or 1.0
+    order = sorted(range(12), key=lambda pc: -v[pc])
+    return [pc for pc in order[:3] if v[pc] >= 0.55 * top] or order[:1]
+
+
+def coin_tones(chroma, beat):
+    """Notes permises à une pièce : seulement celles de l'accord qui sonne (rien d'ajouté : une quinte ajoutée
+    frottait parfois). Une note seule alterne avec son octave (registre d'une octave et demie)."""
+    return chord_at(chroma, beat)
+
+
+def harmonize(events, song):
+    """Notes des pièces et des ennemis prises dans l'accord qui sonne vraiment à leur temps (retour du 29/11 : « ça
+    sonne archi faux »). Une suite de pièces (moins d'un temps entre deux) monte en arpège dans l'accord, dans le
+    registre de la mélodie (`register_center`) ; un ennemi joue la note la plus forte de l'accord. En demi-tons par
+    rapport au la 880 Hz du son de pièce. Sans chromagramme (tools/chroma-song.py), rien ne change."""
+    chroma = load_chroma()
+    if chroma is None:
+        return events
+    center = register_center(song)
+    lo, hi = center - 6, center + 12
+    prev_beat, prev = None, None
+    for e in sorted((e for e in events if e["type"] == "lum_at" and (e.get("params") or {}).get("hasNote")),
+                    key=lambda e: e["beat"]):
+        tones = set(coin_tones(chroma, e["beat"]))
+        cands = [m for m in range(lo, hi + 1) if m % 12 in tones]
+        if prev is None or e["beat"] - prev_beat > 1.0:
+            note = cands[0]                                   # début d'une suite : la note la plus grave de l'accord
+        else:
+            up = [m for m in cands if m > prev]
+            note = up[0] if up else cands[0]                  # la suivante au-dessus ; en haut, on repart d'en bas
+        e["params"]["note"] = note - LUM_BASE_MIDI
+        prev_beat, prev = e["beat"], note
+    for e in events:
+        if e["type"] == "enemy":
+            root = chord_at(chroma, e["beat"])[0]
+            m = min((m for m in range(center - 6, center + 6) if m % 12 == root), key=lambda m: abs(m - center))
+            p = dict(e.get("params") or {})
+            p["hasNote"] = True
+            p["note"] = m - LUM_BASE_MIDI
+            e["params"] = p
+    return events
+
+
 def add_enemy_notes(events, song):
     """Chaque ennemi porte la note de la mélodie à son temps (comme les pièces) : tué, il la joue en note pincée, une
     octave sous la pièce (`ActionSfx.EnemyNote`). Frapper en rythme rejoue la mélodie du morceau (retour du 29/11 :
@@ -1107,7 +1166,7 @@ def generate(fiche):
     events, rail, err = resolve(built, song)
     if err:
         return events, rail, {}, [f"autoplay : {err}"]
-    events = add_enemy_notes(events, song)
+    events = harmonize(add_enemy_notes(events, song), song)
     problems = lint(events) + check_mechanics(built)
     stats = {}
     for fps in (60, 30):

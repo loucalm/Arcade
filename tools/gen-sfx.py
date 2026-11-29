@@ -36,18 +36,21 @@ save(os.path.join(out, "sfx_jump.wav"), sweep(320, 980, 0.12, 4, square))
 save(os.path.join(out, "sfx_hit.wav"), noise(0.07, 45, 0.9))
 save(os.path.join(out, "sfx_kill.wav"), mix(noise(0.16, 22, 0.6), [0.8 * x for x in sweep(520, 90, 0.16, 6)]))
 save(os.path.join(out, "sfx_slide.wav"), noise(0.22, 9, 0.25))
-# Pièce (29/11, « un bruit de pièce, pas un son de la musique ») : une clochette, la 880 Hz. Cloche FM (porteuse et
-# modulante au rapport 1:3,5, indice qui retombe : l'attaque brille puis le son s'arrondit), plus un éclat à l'octave au
-# tout début. Le jeu la transpose sur la note de la mélodie du morceau à la place de la pièce (LumNote).
+# Pièce (29/11) : un « pling » de kalimba, la 880 Hz. Seulement des harmoniques justes (1, 2, 3 et 4 fois la
+# fondamentale, qui s'éteignent plus vite qu'elle) : la cloche FM d'avant (rapport 1:3,5) avait des partiels faux par
+# construction et sonnait faux sur la musique. Attaque douce (3 ms), extinction en 0,35 s. Le jeu la transpose sur une
+# note de l'accord qui sonne au temps de la pièce (LumNote, engine.harmonize).
 def bell(f, dur=0.42):
     n = int(SR * dur)
     out = []
     for i in range(n):
         t = i / SR
-        env = math.exp(-t * 7.5) * min(1.0, i / 40)
-        idx = 2.2 * math.exp(-t * 14)
-        m = math.sin(2 * math.pi * f * 3.5 * t)
-        out.append(env * (math.sin(2 * math.pi * f * t + idx * m) + 0.35 * math.sin(4 * math.pi * f * t) * math.exp(-t * 30)))
+        att = min(1.0, t / 0.003)
+        body = math.sin(2 * math.pi * f * t) * math.exp(-t * 9)
+        harm = (0.30 * math.sin(4 * math.pi * f * t) * math.exp(-t * 22)
+                + 0.12 * math.sin(6 * math.pi * f * t) * math.exp(-t * 35)
+                + 0.08 * math.sin(8 * math.pi * f * t) * math.exp(-t * 50))
+        out.append(att * (body + harm))
     return out
 save(os.path.join(out, "sfx_lum.wav"), bell(880))
 save(os.path.join(out, "sfx_land.wav"), sweep(140, 50, 0.07, 10))

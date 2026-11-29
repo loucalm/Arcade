@@ -25,18 +25,36 @@ def charts():
             yield m.name, fiche, json.load(open(path, encoding="utf-8"))
 
 
-def test_every_enemy_plays_a_note_of_the_level_scale():
+def test_every_enemy_plays_the_chord_that_sounds():
+    """Chaque ennemi porte la note la plus forte de l'accord qui sonne à son temps (chromagramme du morceau,
+    tools/chroma-song.py), dans le registre de la mélodie."""
     for name, fiche, chart in charts():
         song = engine.load_analysis()
+        chroma = engine.load_chroma()
+        assert chroma is not None, name
+        center = engine.register_center(song)
         enemies = [e for e in chart["events"] if e["type"] == "enemy"]
         assert enemies, name
         for e in enemies:
             p = e.get("params") or {}
             assert p.get("hasNote") is True, (name, e["beat"])
             midi = engine.LUM_BASE_MIDI + p["note"]
-            assert midi % 12 in fiche.scale, (name, e["beat"], p["note"])
-            center = engine.register_center(song)                 # registre de la mélodie du morceau
-            assert center - 6 <= midi <= center + 7, (name, e["beat"], p["note"], center)
+            assert midi % 12 == engine.chord_at(chroma, e["beat"])[0], (name, e["beat"], p["note"])
+            assert center - 6 <= midi < center + 6, (name, e["beat"], p["note"], center)
+
+
+def test_coin_runs_climb_in_the_chord():
+    """Une suite de pièces (moins d'un temps entre deux) monte dans l'accord : au moins une fois sur deux, la note est plus haute que la
+    précédente, sauf quand elle repart d'en bas."""
+    for name, fiche, chart in charts():
+        coins = sorted((e for e in chart["events"] if e["type"] == "lum_at" and (e.get("params") or {}).get("hasNote")),
+                       key=lambda e: e["beat"])
+        ups = steps = 0
+        for a, b in zip(coins, coins[1:]):
+            if b["beat"] - a["beat"] <= 1.0:
+                steps += 1
+                ups += b["params"]["note"] > a["params"]["note"]
+        assert steps == 0 or ups / steps >= 0.5, (name, ups, steps)
 
 
 def test_portal_field_tiles_loop_and_scroll():

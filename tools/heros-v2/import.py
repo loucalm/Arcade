@@ -987,8 +987,25 @@ def _find_gemini_sheet(src_dir, hero_id, sheet_name):
     return None
 
 
+def _strip_guide_lines(rgb):
+    """Retire les lignes de sol que le générateur ajoute parfois sous les rangées (une ligne sombre qui traverse plus
+    de la moitié de la planche n'est pas un héros) : remplacées par le gris du fond."""
+    a = rgb.astype(np.int32)
+    h, w, _ = a.shape
+    bg = np.median(np.concatenate([a[:4].reshape(-1, 3), a[-4:].reshape(-1, 3)]), axis=0).astype(np.int32)
+    dark = a.mean(axis=2) < 70
+    for y in np.where(dark.sum(axis=1) > w * 0.5)[0]:      # seules ces rangées peuvent contenir une telle ligne
+        row = dark[y]
+        edges = np.diff(np.concatenate([[0], row.astype(np.int8), [0]]))
+        best = int((np.where(edges == -1)[0] - np.where(edges == 1)[0]).max())   # plus longue suite de pixels sombres
+        if best > w * 0.5:
+            a[y, row] = bg
+            a[y, np.abs(a[y] - bg).sum(axis=1) < 90] = bg
+    return a.astype(np.uint8)
+
+
 def _load_gemini(path):
-    rgb = np.array(Image.open(path).convert("RGB"))
+    rgb = _strip_guide_lines(np.array(Image.open(path).convert("RGB")))
     fg = keep_main_components(flood_bg_mask(rgb), min_area=600)
     return rgb, fg
 
@@ -1261,6 +1278,61 @@ def apply_gemini_overrides(hero_id, res, src_dir):
             sc_p = min(56.0 / bh, 56.0 / bw)
             spr = downsample_crisp(rgb[y0:y1, x0:x1], sub_fg, sc_p)
             res[f"portrait_{k}"] = place_in_canvas(spr, cw=64, ch=64)
+
+    apply_base_sheets(hero_id, res, src_dir)
+
+
+# Planches « même base » (29/11, ADR-051 : « la base des sprites n'est pas la même d'une animation à l'autre ») :
+# dessinées par Antigravity depuis la même référence de style que la course, 5 × 2 cases ; l'échelle de chaque planche
+# est calée sur une pose debout de référence (case `marker`, jetée ensuite) ou, pour la planche I, sur sa première
+# attente, à la hauteur de l'ancienne attente du héros (la taille du héros en jeu ne change pas).
+#   I : attente ×6, accroupi, atterrissage ×2 ; J : salto ×8 + référence ; H : frappe ×6, chute ×3 + référence.
+BASE_SHEETS = {
+    "I": dict(counts=[5, 4], marker=0, names=[f"idle_{k}" for k in range(6)] + ["crouch", "land_0", "land_1"]),
+    "J": dict(counts=[5, 4], marker=8, names=[f"jump_{k}" for k in range(8)] + [None],
+              dys=[0, 4, 10, 14, 12, 8, 4, 0]),
+    "H": dict(counts=[5, 5], marker=9, names=[f"hit_{k}" for k in range(6)] + [f"fall_{k}" for k in range(3)] + [None]),
+}
+
+
+def _sheet_cells(fg, counts):
+    """Cases d'une planche : (y0, y1, x0, x1, masque du héros), rangée par rangée, de gauche à droite."""
+    cells = []
+    for (y0, y1), n in zip(_split_rows_by_valleys(fg, len(counts)), counts):
+        for x0, x1 in split_row_by_valleys(fg[y0:y1], n):
+            cells.append((y0, y1, x0, x1, keep_largest_component(fg[y0:y1, x0:x1])))
+    return cells
+
+
+def apply_base_sheets(hero_id, res, src_dir):
+    idle = res.get("idle_0") or res.get("idle")
+    if idle is None or idle.getbbox() is None:
+        return
+    target = CH - idle.getbbox()[1]                       # hauteur de l'attente actuelle (px de jeu)
+    for key, cfg in BASE_SHEETS.items():
+        path = _find_gemini_sheet(src_dir, hero_id, f"base_{key}")
+        if not path:
+            continue
+        rgb, fg = _load_gemini(path)
+        cells = _sheet_cells(fg, cfg["counts"])
+        if len(cells) != len(cfg["names"]):
+            print(f"  {hero_id} base_{key} : {len(cells)} cases au lieu de {len(cfg['names'])}, planche ignorée")
+            continue
+        m = cells[cfg["marker"]][4]
+        ys = np.where(m.any(axis=1))[0]
+        sc = target / float(ys[-1] - ys[0] + 1)
+        dys = cfg.get("dys") or []
+        for k, ((y0, y1, x0, x1, sub), name) in enumerate(zip(cells, cfg["names"])):
+            if name is None:
+                continue
+            spr = downsample_crisp(rgb[y0:y1, x0:x1], sub, sc)
+            im = place_in_canvas(spr, dy=dys[k] if k < len(dys) else 0)
+            if name.startswith("hit_"):
+                im = widen_hit_frame(im, int(name.split("_")[1]))     # 160 × 72 et traînée, comme avant
+            res[name] = im
+        if key == "I":
+            res["idle"] = res["idle_0"]
+        print(f"  {hero_id} base_{key} : {len([n for n in cfg['names'] if n])} images, échelle {sc:.3f}")
 
 
 def align_vine(im):
