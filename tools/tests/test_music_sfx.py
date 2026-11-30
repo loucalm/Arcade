@@ -44,7 +44,7 @@ def test_every_enemy_plays_one_of_the_smoothest_notes():
 def test_coin_runs_move_by_small_steps_and_follow_the_song_volume():
     """Une suite de pièces (moins d'un temps entre deux) avance par petits pas dans l'accord, comme un arpège joué
     (en moyenne moins de 4 demi-tons, jamais plus d'une octave) ; chaque pièce et chaque ennemi porte le volume du
-    morceau à son temps (0,35 à 1)."""
+    morceau à son temps (0,35 à 1 ; 0,2 au plus bas dans une rafale d'un niveau rapide)."""
     for name, fiche, chart in charts():
         coins = sorted((e for e in chart["events"] if e["type"] == "lum_at" and (e.get("params") or {}).get("hasNote")),
                        key=lambda e: e["beat"])
@@ -55,7 +55,7 @@ def test_coin_runs_move_by_small_steps_and_follow_the_song_volume():
         for e in chart["events"]:
             p = e.get("params") or {}
             if p.get("hasNote") and e["type"] in ("lum_at", "enemy"):
-                assert 0.35 <= p["vol"] <= 1.0, (name, e["beat"], p.get("vol"))
+                assert 0.2 <= p["vol"] <= 1.0, (name, e["beat"], p.get("vol"))
 
 
 def test_chiptune_levels_ask_for_the_chip_timbre():

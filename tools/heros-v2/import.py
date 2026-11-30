@@ -988,25 +988,37 @@ def _find_gemini_sheet(src_dir, hero_id, sheet_name):
     return None
 
 
-def _strip_guide_lines(rgb):
-    """Retire les lignes de sol que le générateur ajoute parfois sous les rangées (une ligne sombre qui traverse plus
-    de la moitié de la planche n'est pas un héros) : remplacées par le gris du fond."""
+def _strip_guide_lines(rgb, light=False):
+    """Retire les lignes que le générateur ajoute parfois : sol sous les rangées, quadrillage entre les cases (une
+    ligne grise, sombre ou claire, sans couleur, qui traverse plus de la moitié de la planche n'est pas un héros) ; elles sont
+    remplacées par le gris du fond."""
     a = rgb.astype(np.int32)
     h, w, _ = a.shape
     bg = np.median(np.concatenate([a[:4].reshape(-1, 3), a[-4:].reshape(-1, 3)]), axis=0).astype(np.int32)
-    dark = a.mean(axis=2) < 70
-    for y in np.where(dark.sum(axis=1) > w * 0.5)[0]:      # seules ces rangées peuvent contenir une telle ligne
-        row = dark[y]
-        edges = np.diff(np.concatenate([[0], row.astype(np.int8), [0]]))
-        best = int((np.where(edges == -1)[0] - np.where(edges == 1)[0]).max())   # plus longue suite de pixels sombres
-        if best > w * 0.5:
-            a[y, row] = bg
+    chroma = a.max(axis=2) - a.min(axis=2)
+    line = (np.abs(a - bg).sum(axis=2) > 30) & (chroma < 24)        # plus sombre ou plus clair que le fond, sans couleur
+    if not light:                                                   # anciennes planches : seulement les lignes sombres
+        line &= a.mean(axis=2) < bg.mean()
+
+    def longest(v):
+        edges = np.diff(np.concatenate([[0], v.astype(np.int8), [0]]))
+        return int((np.where(edges == -1)[0] - np.where(edges == 1)[0]).max()) if v.any() else 0
+
+    for y in np.where(line.sum(axis=1) > w * 0.5)[0]:          # lignes horizontales
+        if longest(line[y]) > w * 0.5:
+            a[y, line[y]] = bg
             a[y, np.abs(a[y] - bg).sum(axis=1) < 90] = bg
+    for x in np.where(line.sum(axis=0) > h * 0.5)[0]:          # lignes verticales (quadrillage)
+        if longest(line[:, x]) > h * 0.5:
+            a[line[:, x], x] = bg
+            col = a[:, x]
+            col[np.abs(col - bg).sum(axis=1) < 90] = bg
+            a[:, x] = col
     return a.astype(np.uint8)
 
 
-def _load_gemini(path):
-    rgb = _strip_guide_lines(np.array(Image.open(path).convert("RGB")))
+def _load_gemini(path, light_lines=False):
+    rgb = _strip_guide_lines(np.array(Image.open(path).convert("RGB")), light=light_lines)
     fg = keep_main_components(flood_bg_mask(rgb), min_area=600)
     return rgb, fg
 
@@ -1293,7 +1305,59 @@ BASE_SHEETS = {
     "J": dict(counts=[5, 4], marker=8, names=[f"jump_{k}" for k in range(8)] + [None],
               dys=[0, 4, 10, 14, 12, 8, 4, 0]),
     "H": dict(counts=[5, 5], marker=9, names=[f"hit_{k}" for k in range(6)] + [f"fall_{k}" for k in range(3)] + [None]),
+    # M : montée ×8 ; D : descente ×8 ; W : course sur le mur ×6 ; V : liane ×4, tambour ×4 ; T : victoire ×6, touché ×3 ;
+    # A : coup en l'air ×6 (chacune + une pose de référence)
+    "M": dict(counts=[5, 4], marker=8, names=[f"climb_{k}" for k in range(8)] + [None]),
+    "D": dict(counts=[5, 4], marker=8, names=[f"descend_{k}" for k in range(8)] + [None]),
+    "W": dict(counts=[5, 2], marker=6, names=[f"wall_{k}" for k in range(6)] + [None]),
+    "V": dict(counts=[5, 4], marker=8, names=[f"vine_{k}" for k in range(4)] + [f"drum_{k}" for k in range(4)] + [None]),
+    "T": dict(counts=[5, 5], marker=9, names=[f"victory_{k}" for k in range(6)] + [f"hurt_{k}" for k in range(3)] + [None]),
+    "A": dict(counts=[5, 2], marker=6, names=[f"airhit_{k}" for k in range(6)] + [None]),
 }
+BASE_ALIASES = {"idle_0": "idle", "vine_0": "vine", "hurt_0": "hurt", "wall_0": "wall"}   # images seules = 1re du cycle
+
+
+def _iou(a, b):
+    ma, mb = np.asarray(a)[:, :, 3] > 0, np.asarray(b)[:, :, 3] > 0
+    return (ma & mb).sum() / max(1, (ma | mb).sum())
+
+
+def _steady_idle(res, hero_id, min_iou=0.7):
+    """Attente : le générateur change parfois de pose d'une case à l'autre (de face, de profil), ce qui fait sauter le
+    héros en jeu. Si une des 6 images ne se superpose pas à la première (silhouettes communes < 70 %), on garde la
+    première et on fabrique la respiration par code : le haut du corps monte d'1 px, mèches et bandeau flottent."""
+    frames = [res.get(f"idle_{k}") for k in range(6)]
+    if any(f is None for f in frames):
+        return
+    worst = min(_iou(frames[0], f) for f in frames[1:])
+    if worst >= min_iou:
+        return
+    base = frames[0]
+    a = np.array(base)
+    rows = np.where((a[:, :, 3] > 0).any(axis=1))[0]
+    top, bot = int(rows[0]), int(rows[-1])
+    chest = top + (bot - top) * 55 // 100                       # au-dessus : le haut du corps, qui respire
+    up = a.copy()
+    up[top - 1:chest - 1] = a[top:chest]                        # le haut du corps monte d'1 px
+    up[chest - 1] = a[chest - 1]
+    breathe = Image.fromarray(up, "RGBA")
+    loop = [base, synth_flutter_variant(base, tail_dx=-1, tail_dy=0), breathe,
+            synth_flutter_variant(breathe, tail_dx=-1, tail_dy=-1), breathe, synth_flutter_variant(base, tail_dx=0, tail_dy=1)]
+    for k, im in enumerate(loop):
+        res[f"idle_{k}"] = im
+    print(f"  {hero_id} attente : poses trop différentes (silhouettes communes {worst:.0%}), respiration refaite par code")
+
+
+def _strip_rope(im, min_w=6):
+    """Liane : efface la corde que le générateur dessine parfois au-dessus du poing (un trait de 1 à 5 px de large, contour compris) ;
+    le haut de l'image redevient le poing (align_vine s'y cale). Un poing fait plus de 6 px de large, une corde moins."""
+    a = np.array(im.convert("RGBA"))
+    alpha = a[:, :, 3] >= 128
+    widths = alpha.sum(axis=1)
+    rows = np.where(widths >= min_w)[0]
+    if len(rows):
+        a[:rows[0]] = 0
+    return Image.fromarray(a, "RGBA")
 
 
 def _sheet_cells(fg, counts):
@@ -1310,29 +1374,60 @@ def apply_base_sheets(hero_id, res, src_dir):
     if idle is None or idle.getbbox() is None:
         return
     target = CH - idle.getbbox()[1]                       # hauteur de l'attente actuelle (px de jeu)
+    sheets = []
     for key, cfg in BASE_SHEETS.items():
         path = _find_gemini_sheet(src_dir, hero_id, f"base_{key}")
         if not path:
             continue
-        rgb, fg = _load_gemini(path)
+        rgb, fg = _load_gemini(path, light_lines=True)            # quadrillage clair des planches « même base »
         cells = _sheet_cells(fg, cfg["counts"])
         if len(cells) != len(cfg["names"]):
             print(f"  {hero_id} base_{key} : {len(cells)} cases au lieu de {len(cfg['names'])}, planche ignorée")
             continue
+        # chaque case doit contenir un personnage entier : une case coupée dans un héros (le générateur a dessiné moins
+        # de poses que demandé) donne une silhouette bien plus petite ou plus étroite que les autres
+        sizes = [int(c[4].sum()) for c in cells]
+        med = float(np.median(sizes))
+        if min(sizes) < 0.35 * med:
+            print(f"  {hero_id} base_{key} : une case ne contient pas de héros entier (planche à refaire), planche ignorée")
+            continue
         m = cells[cfg["marker"]][4]
         ys = np.where(m.any(axis=1))[0]
-        sc = target / float(ys[-1] - ys[0] + 1)
+        sheets.append((key, cfg, rgb, cells, target / float(ys[-1] - ys[0] + 1)))
+    if not sheets:
+        return
+    # le générateur dessine parfois la pose de référence plus petite que les autres (coup en l'air : +25 %) : une échelle
+    # à plus de 12 % de la médiane des planches du héros est ramenée à cette médiane
+    # (la planche I n'entre pas dans le calcul : sa référence est l'attente elle-même, son échelle est juste par construction)
+    others = [s_[4] for s_ in sheets if s_[0] != "I"]
+    med_sc = float(np.median(others)) if len(others) >= 3 else None
+    for key, cfg, rgb, cells, sc in sheets:
+        if med_sc and key != "I" and abs(sc / med_sc - 1) > 0.12:
+            print(f"  {hero_id} base_{key} : échelle {sc:.3f} loin de la médiane {med_sc:.3f}, ramenée à la médiane")
+            sc = med_sc
         dys = cfg.get("dys") or []
         for k, ((y0, y1, x0, x1, sub), name) in enumerate(zip(cells, cfg["names"])):
             if name is None:
                 continue
             spr = downsample_crisp(rgb[y0:y1, x0:x1], sub, sc)
-            im = place_in_canvas(spr, dy=dys[k] if k < len(dys) else 0)
-            if name.startswith("hit_"):
-                im = widen_hit_frame(im, int(name.split("_")[1]))     # 160 × 72 et traînée, comme avant
+            if name.startswith("airhit_"):                            # 160 × 72, corps centré, traînée jusqu'à la portée
+                im = _place_airhit(spr)
+                slash = airhit_slash_for(6)
+                idx = int(name.split("_")[1])
+                if idx in slash:
+                    im = draw_slash(im, *slash[idx])
+            else:
+                if name.startswith("vine_"):
+                    spr = _strip_rope(spr)                        # le jeu dessine la liane : pas de corde au-dessus du poing
+                im = place_in_canvas(spr, dy=dys[k] if k < len(dys) else 0)
+                if name.startswith("hit_"):
+                    im = widen_hit_frame(im, int(name.split("_")[1]))     # 160 × 72 et traînée, comme avant
             res[name] = im
         if key == "I":
-            res["idle"] = res["idle_0"]
+            _steady_idle(res, hero_id)
+        for src, alias in BASE_ALIASES.items():
+            if src in cfg["names"]:
+                res[alias] = res[src]
         print(f"  {hero_id} base_{key} : {len([n for n in cfg['names'] if n])} images, échelle {sc:.3f}")
 
 

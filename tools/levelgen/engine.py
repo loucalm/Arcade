@@ -832,6 +832,7 @@ def note_gain(loud, beat):
 # sauts de plus d'une quinte, 20 % de notes répétées
 ROUGH_W, SUPPORT_W, STEP_W, REPEAT_W, CENTER_W = 1.0, 0.45, 0.05, 0.35, 0.01
 SMOOTH_KEEP = 0.4                    # on ne choisit que parmi les 40 % de notes les plus douces à cet instant
+DENSE_GAP = 0.16                     # niveau rapide (Fiche.dense) : un son à moins de 160 ms du précédent ne change pas de note
 
 
 def note_costs(data, beat, center, lo, hi, prev=None, shift=0):
@@ -880,14 +881,19 @@ def harmonize(events, song):
     loud = data.get("loud")
     center = register_center(song)
     lo, hi = center - 6, center + 9
+    dense = getattr(FICHE, "dense", False)
     prev_beat, prev = None, None
     for e in sorted((e for e in events if e["type"] == "lum_at" and (e.get("params") or {}).get("hasNote")),
                     key=lambda e: e["beat"]):
         in_run = prev is not None and e["beat"] - prev_beat <= 1.0
-        costs = note_costs(data, e["beat"], center, lo, hi, prev if in_run else None)
-        note = min(costs, key=lambda m: (costs[m], m))
+        vol = note_gain(loud, e["beat"])
+        if dense and in_run and (e["beat"] - prev_beat) * SPB < DENSE_GAP and prev in note_costs(data, e["beat"], center, lo, hi):
+            note, vol = prev, round(vol * 0.55, 2)                   # rafale : même note, plus bas (pas de bouillie)
+        else:
+            costs = note_costs(data, e["beat"], center, lo, hi, prev if in_run else None)
+            note = min(costs, key=lambda m: (costs[m], m))
         e["params"]["note"] = note - LUM_BASE_MIDI
-        e["params"]["vol"] = note_gain(loud, e["beat"])
+        e["params"]["vol"] = max(0.2, vol)
         prev_beat, prev = e["beat"], note
     for e in events:
         if e["type"] == "enemy":

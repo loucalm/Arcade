@@ -259,6 +259,9 @@ FICHE = Fiche(
     analysis="n8_orage_analysis.json",
     build=build,
     zoom=480, zoom_wide=640,
+    sfx="chip",                              # niveau rapide : son court (la kalimba se chevauchait en bouillie)
+    coin_shift=-5,                           # registre plus bas : les aigus ressortaient
+    dense=True,                              # rafales : une note sur deux reprend doucement la précédente
     scale=(4, 7, 9, 11, 2),
     mechanics=ALL - {"laser", "speed_change"},
     margin_ms=100.0,

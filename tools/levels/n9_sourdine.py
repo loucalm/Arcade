@@ -362,6 +362,9 @@ FICHE = Fiche(
     analysis="n9_sourdine_analysis.json",
     build=build,
     zoom=640, zoom_wide=640,                            # vue large fixe : à 15 u/s, la vue 480 montrait les ennemis trop tard
+    sfx="chip",                              # niveau rapide : son court (la kalimba se chevauchait en bouillie)
+    coin_shift=-7,                           # registre plus bas : les aigus ressortaient
+    dense=True,                              # rafales : une note sur deux reprend doucement la précédente
     scale=(6, 9, 11, 1, 4),                             # fa# mineur pentatonique (tonique estimée : fa#)
     mechanics=ALL,
     margin_ms=45.0,                                     # à 280 BPM, ~50 ms est le plus qu'une action peut laisser (mesuré)

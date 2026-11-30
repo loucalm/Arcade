@@ -123,4 +123,4 @@ MonoBehaviour:
   - {fileID: 21300000, guid: ff012bba22df0468cb2cb16a1440a4e6, type: 3}
   - {fileID: 21300000, guid: 37864db85d8634fda888ba0a588e544c, type: 3}
   - {fileID: 21300000, guid: a65e3425b71c14393a30d6b023f86e92, type: 3}
-  bandanaAnchor: {x: -0.2, y: 1.046}
+  bandanaAnchor: {x: -0.15, y: 1.054}

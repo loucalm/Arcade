@@ -1,19 +1,22 @@
-# Héros : attente, saut, frappe, chute et atterrissage sur la même base que la course
+# Héros : toutes les animations sur la même base que la course
 
-Retour du 29/11 (ADR-051) : « la base des sprites n'est pas la même d'une animation à l'autre ». Chaque famille vient
-d'une planche dessinée à part : taille, cheveux, bandeau et proportions changent. La course a été refaite par
-Antigravity depuis la référence de style du héros (`raw/gemini/<héros>_run.png`) ; ces trois planches refont les
-familles les plus visibles depuis la **même référence**. Antigravity n'a plus de quota d'images jusqu'au 4/12 environ :
-elles se font à la main dans Gemini (appli ou web), ou par Antigravity après le 4/12.
+Retours du 29/11 (ADR-051) : « la base des sprites n'est pas la même d'une animation à l'autre », « des frames
+manquantes ou bug, j'aimerais en terminer ». Chaque famille vient d'une planche dessinée à part (taille, cheveux,
+bandeau, proportions qui changent ; montée, descente et mur ne sont que des poses debout répétées). La course a été
+refaite depuis la référence de style du héros (`raw/gemini/<héros>_run.png`) ; ces 9 planches refont tout le reste
+depuis la **même référence**, 27 en tout pour les trois héros.
+
+Antigravity génère des images mais son quota est minuscule (4 images, puis 5 jours d'attente, 29/11) : à faire dans
+Gemini (appli ou web), ou par l'outil `generate_image` du MCP Unity avec une clé fal.ai ou OpenRouter.
 
 ## Mode d'emploi
 1. Une conversation Gemini par héros (Kenta, puis Aiko, puis Ryo).
-2. Joindre `tools/heros-v2/refs/style_<héros>_v2_x4.png` (et, pour la planche J seulement, `refs/modele_saut_salto_x4.png`).
+2. Joindre `tools/heros-v2/refs/style_<héros>_v2_x4.png`, plus la référence de mouvement indiquée dans le tableau.
 3. Coller le **prompt commun** puis le bloc de la planche (remplacer `<HERO>` par Kenta, Aiko ou Ryo, et `<hero>` par
    kenta, aiko ou ryo). Une planche par message.
 4. Vérifier à l'œil : 5 colonnes × 2 rangées, le même héros à la même taille partout, rien qui se touche, fond gris uni.
    Sinon, demander de refaire toute la planche (« same size in every cell, redo the whole sheet »).
-5. Enregistrer dans `tools/heros-v2/raw/gemini/<héros>_base_I.png`, `<héros>_base_J.png`, `<héros>_base_H.png`.
+5. Enregistrer dans `tools/heros-v2/raw/gemini/<héros>_base_<lettre>.png` (ex. `kenta_base_M.png`).
 6. `python3 tools/heros-v2/import.py`, puis dans Unity : menu **Kenta > Installer les sprites des héros et des ennemis**.
    L'import (`apply_base_sheets`) cale l'échelle de chaque planche sur la pose debout de référence (case jetée ensuite)
    ou, pour I, sur la première attente, à la taille actuelle du héros en jeu ; il retire les lignes de sol que le
@@ -22,8 +25,14 @@ elles se font à la main dans Gemini (appli ou web), ou par Antigravity après l
 | Planche | Cases | Familles |
 |---|---|---|
 | I | 9 | attente ×6, accroupi, atterrissage ×2 |
-| J | 9 | salto ×8, + pose de référence |
+| J | 9 | salto ×8, + pose de référence ; joindre aussi `refs/modele_saut_salto_x4.png` |
 | H | 10 | frappe ×6 (sans traînée : le jeu la dessine), chute ×3, + pose de référence |
+| M | 9 | montée ×8, + pose de référence ; joindre aussi `refs/modele_pentes_x4.png` |
+| D | 9 | descente ×8, + pose de référence ; joindre aussi `refs/modele_pentes_x4.png` |
+| W | 7 | mur ×6, + pose de référence |
+| V | 9 | liane ×4, tambour ×4, + pose de référence ; joindre aussi `refs/modele_liane_chute_x4.png` |
+| T | 10 | victoire ×6, touché ×3, + pose de référence |
+| A | 7 | coup en l'air ×6 (sans traînée), + pose de référence |
 
 ## Prompt commun
 
@@ -74,4 +83,55 @@ Frames for this sheet (all 10 cells used):
 Draw only the blade itself: NO motion trail, NO arc, NO effect (the game draws the slash arc).
 7-9: FALLING off a ledge (not jumping): 7 = just starting to fall, arms going up; 8 and 9 = falling, legs dangling, arms raised, hair and headband tails blown upward (8 and 9 differ only by the arms and tails).
 10 (SCALE REFERENCE): the hero standing still, exactly the pose and size of the style image, feet on the baseline.
+```
+
+## Planche M : montée
+
+```text
+Frames for this sheet (9 cells used, the 10th cell stays empty):
+1-8: RUNNING UP A STEEP SLOPE, a loop, same 8 leg phases as a run cycle (contact, down, passing, flight, then the other leg in front): the torso leans further forward (about 25 degrees), steps are shorter, knees lift higher, arms pump harder. Keep the ground line flat in the drawing: only the posture changes.
+9 (SCALE REFERENCE): the hero standing still, exactly the pose and size of the style image, feet on the baseline.
+```
+
+## Planche D : descente
+
+```text
+Frames for this sheet (9 cells used, the 10th cell stays empty):
+1-8: RUNNING DOWN A STEEP SLOPE, a loop, same 8 leg phases as a run cycle (contact, down, passing, flight, then the other leg in front): the torso leans slightly back (about 10 degrees), arms a little out for balance, longer bouncing steps, the front heel reaching further forward. Keep the ground line flat in the drawing: only the posture changes.
+9 (SCALE REFERENCE): the hero standing still, exactly the pose and size of the style image, feet on the baseline.
+```
+
+## Planche W : course sur le mur
+
+```text
+Frames for this sheet (7 cells used: the whole first row, then the first 2 cells of the second row; the rest stays empty):
+1-6: RUNNING UP A VERTICAL WALL, a loop: the hero runs straight up a wall that is on the RIGHT side of the cell (the wall itself is NOT drawn), body almost horizontal and facing the wall, feet pushing against the (invisible) wall surface, alternating legs like a run cycle, hair and headband tails hanging down, arms pumping. Same scale as the hero standing.
+7 (SCALE REFERENCE): the hero standing still, exactly the pose and size of the style image, feet on the baseline.
+```
+
+## Planche V : liane et tambour
+
+```text
+Frames for this sheet (9 cells used, the 10th cell stays empty):
+1-4: HANGING FROM A VINE with ONE hand raised straight up holding the vine (the vine itself is NOT drawn), body hanging below the fist, swinging: 1 = legs back, 2 = legs under the body, 3 = legs forward, 4 = legs under the body again. The raised fist is always at the very top of the figure.
+5-8: LAUNCHED BY A SPRING PAD (one-shot): 5 = crouched low, ready to spring; 6 = shooting upward, body stretched, arms up; 7 = star pose in the air (arms and legs spread); 8 = tucked spin, knees to the chest.
+9 (SCALE REFERENCE): the hero standing still, exactly the pose and size of the style image, feet on the baseline.
+```
+
+## Planche T : victoire et touché
+
+```text
+Frames for this sheet (all 10 cells used):
+1-6: VICTORY (one-shot, feet on the baseline): 1 = spinning the katana once; 2 = katana raised high above the head; 3 = sliding the katana back into its sheath; 4 = standing proud, fist on the hip; 5 = thumbs up or small cheer; 6 = relaxed confident stance.
+7-9: HURT (one-shot): 7 = hit from the front, recoiling backward, eyes shut; 8 = staggering back, arms flung out; 9 = off balance, about to fall.
+10 (SCALE REFERENCE): the hero standing still, exactly the pose and size of the style image, feet on the baseline.
+```
+
+## Planche A : coup en l'air
+
+```text
+Frames for this sheet (7 cells used: the whole first row, then the first 2 cells of the second row; the rest stays empty):
+1-6: KATANA SLASH IN MID-AIR (one-shot, the hero is airborne, legs tucked, NO ground): 1 = in the air, hand on the hilt; 2 = blade drawn and raised; 3 = the slash: blade swept forward to the right, arm fully extended; 4 = follow-through, blade low in front; 5 = recovery, blade returning; 6 = blade held ready, legs extending for landing.
+Draw only the blade itself: NO motion trail, NO arc, NO effect (the game draws the slash arc).
+7 (SCALE REFERENCE): the hero standing still, exactly the pose and size of the style image, feet on the baseline.
 ```
