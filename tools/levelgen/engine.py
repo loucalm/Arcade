@@ -40,8 +40,8 @@ MIN_PRESS_WINDOW_S = 0.095                   # ≥ 95 ms sur le buffer de saut /
 LEDGE_ASSIST = 0.4                           # pieds à moins de 0,4 u sous le haut d'une marche ou d'un mur : on passe dessus
 STEP_FACE = 0.25
 MAX_RISE = 1.0
-LASER_START, LASER_LENGTH = 0.45, 0.1           # laser de la Sourdine : dangereux de beat + 0,45 à + 0,55 (sommet du saut ; PlayerController, ADR-048)
-LASER_LOW_CLEAR, LASER_HIGH_CLEAR = 0.2, 0.6    # bas : pieds au moins 0,2 u au-dessus du sol ; haut : au plus 0,6 u
+LASER_START, LASER_LENGTH = 0.475, 0.05         # laser de la Sourdine : dangereux de beat + 0,475 à + 0,525 (sommet du saut ; PlayerController, ADR-048)
+LASER_LOW_CLEAR, LASER_HIGH_CLEAR = 0.12, 0.6   # bas : pieds au moins 0,12 u au-dessus du sol ; haut : au plus 0,6 u
 LUM_LANE_Y = (0.45, 1.9, 2.4)
 PICKUP = 1.0                                 # rayon de ramassage d'une pièce (PlayerController.pickupRadius)
 COIN_CLEARANCE = 1.1                         # pas de pièce à moins de 1,1 u du centre d'un ennemi (on ne voit plus l'ennemi)
@@ -402,10 +402,10 @@ def simulate(events, fps=60, track=None, late=0.0, stop=None, start=0.0):
     inv, plane = False, 0
     fi = 0
     vine = None
+    hold = None                              # cuirassé écrasé : (cuirassé, temps du contact, hauteur au contact)
     vine_grab = -99.0                        # temps où l'on a attrapé la liane en cours
     last_press = -99
     last_orb = -99.0                         # temps de la dernière note prise : un appui ne sert qu'à une note
-    pending = None               # cuirassé écrasé : en attente de l'appui du grand rebond
 
     def arrival(arrive, x_land):
         """Miroir de PlayerController.ArrivalTarget : (pieds visés, temps de contact)."""
@@ -488,13 +488,6 @@ def simulate(events, fps=60, track=None, late=0.0, stop=None, start=0.0):
         coyote = not grounded and vy <= 0 and beat - last_ground <= 0.12 / sc
         if beat - jump_buf <= EFF_JUMP_BUF and (grounded or coyote):
             vy, grounded, jump_buf = jump_v, False, -99
-        # cuirassé écrasé : l'appui (en avance ou juste après) donne le grand rebond
-        if pending is not None:
-            if last_press >= pending[2] - EFF_PRESS_WIN:
-                vy, grounded, jump_buf = launch(pending[2] + pending[6], beat, x, y, grav), False, -99
-                pending = None
-            elif beat > pending[2] + EFF_PRESS_WIN:
-                pending = None
         # notes de saut : en l'air près d'une note, l'appui relance le saut
         if not inv:
             for o in w.orbs:
@@ -546,6 +539,14 @@ def simulate(events, fps=60, track=None, late=0.0, stop=None, start=0.0):
                 y = arc_y
                 vy = (target - y + 0.5 * grav * ta * ta) / ta
                 jump_buf, vine = -99, None
+        # cuirassé écrasé (30/11) : le héros s'enfonce sur le ressort jusqu'au temps du cuirassé, puis le grand rebond
+        # part, un seul ; l'appui ne fait plus que noter le timing (PlayerController.Stomp)
+        if hold is not None:
+            hen, hb0, hy0 = hold
+            u = min(1.0, (beat - hb0) / max(1e-6, hen[2] - hb0))
+            y, vy, grounded, swinging = hy0 + (hen[1] + 0.9 - hy0) * u, 0.0, False, True
+            if beat >= hen[2]:
+                vy, swinging, jump_buf, hold = launch(hen[2] + hen[6], beat, x, y, grav), False, -99, None
         frame_start_y = y
         if not grounded and not swinging:
             yp = y
@@ -611,13 +612,15 @@ def simulate(events, fps=60, track=None, late=0.0, stop=None, start=0.0):
             r = (cx - 0.4, ey, cx + 0.4, ey + 0.9)
             if stomp and not inv and vy <= 0 and frame_start_y >= ey + 0.9 - 0.45 and y <= ey + 0.9 + 0.8 \
                     and abs(x - cx) <= 1.15:
-                # écrasé : petit rebond d'un demi-temps ; l'appui déjà fait donne tout de suite le grand rebond
+                # écrasé : il s'enfonce sur le ressort jusqu'au temps du cuirassé (hold), puis un seul grand rebond, appui
+                # ou pas (30/11 : un petit rebond, puis le grand à l'appui, se lisaient comme deux « bumps »)
                 en[3] = False
                 y = max(y, ey + 0.9)
-                vy, grounded = 0.5 * grav * 0.5 * SPB, False
-                pending = en
-                if last_press >= eb - EFF_PRESS_WIN:
-                    vy, jump_buf, pending = launch(eb + sair, beat, x, y, grav), -99, None
+                vy, grounded, jump_buf = 0.0, False, -99
+                if beat >= eb:
+                    vy = launch(eb + sair, beat, x, y, grav)
+                else:
+                    hold = (en, beat, y)
                 wy = y
                 body = body_at(wy)
                 continue
@@ -743,7 +746,7 @@ def register_center(song):
     Forge) ne collait pas à la musique."""
     mel = sorted(m for m in song["melody"] if m is not None)
     med = mel[len(mel) // 2] if mel else LUM_BASE_MIDI
-    return med + 12 * getattr(FICHE, "coin_octave", 0)
+    return med + 12 * getattr(FICHE, "coin_octave", 0) + getattr(FICHE, "coin_shift", 0)
 
 
 def note_for(beat, song):
@@ -772,61 +775,137 @@ def note_for(beat, song):
     return best - LUM_BASE_MIDI
 
 
-def load_chroma():
-    """Les notes qui sonnent dans le morceau, par double-croche (tools/chroma-song.py) ; None sans fichier."""
+def _chroma_file():
     path = ANALYSIS.replace("_analysis.json", "_chroma.json")
     if not os.path.exists(path):
         return None
     with open(path, encoding="utf-8") as f:
-        return json.load(f)["chroma"]
+        return json.load(f)
+
+
+def load_chroma():
+    """Les notes qui sonnent dans le morceau, par double-croche (tools/chroma-song.py) ; None sans fichier."""
+    data = _chroma_file()
+    return data["chroma"] if data else None
+
+
+def _energy(chroma, beat, width):
+    k0 = max(0, min(len(chroma) - 1, int(round(beat * 4))))
+    k1 = max(k0 + 1, min(len(chroma), int(round((beat + width) * 4))))
+    return [sum(chroma[k][pc] for k in range(k0, k1)) for pc in range(12)]
 
 
 def chord_at(chroma, beat, width=0.5):
     """Classes de hauteur de l'accord qui sonne de `beat` à `beat + width` : les plus fortes, de la plus forte à la plus
-    faible (au plus 3, chacune au moins à 55 % de la plus forte)."""
-    k0 = max(0, min(len(chroma) - 1, int(round(beat * 4))))
-    k1 = max(k0 + 1, min(len(chroma), int(round((beat + width) * 4))))
-    v = [sum(chroma[k][pc] for k in range(k0, k1)) for pc in range(12)]
+    faible (au plus 3, chacune au moins à 55 % de la plus forte). Accord flou sur un demi-temps (moins de 42 % de
+    l'énergie dans ses 3 notes : passage, glissando, bruit) : on écoute un temps, puis deux (ADR-051)."""
+    for w in (width, 1.0, 2.0):
+        v = _energy(chroma, beat, w)
+        order = sorted(range(12), key=lambda pc: -v[pc])
+        total = sum(v) or 1.0
+        if sum(v[pc] for pc in order[:3]) / total >= 0.42 or w >= 2.0:
+            break
     top = max(v) or 1.0
-    order = sorted(range(12), key=lambda pc: -v[pc])
     return [pc for pc in order[:3] if v[pc] >= 0.55 * top] or order[:1]
 
 
 def coin_tones(chroma, beat):
-    """Notes permises à une pièce : seulement celles de l'accord qui sonne (rien d'ajouté : une quinte ajoutée
-    frottait parfois). Une note seule alterne avec son octave (registre d'une octave et demie)."""
+    """Notes permises à une pièce : seulement celles de l'accord qui sonne (rien d'ajouté)."""
     return chord_at(chroma, beat)
 
 
+def loudness_at(loud, beat, width=1.0):
+    """Volume du morceau (0…1) sur un temps à partir de `beat`."""
+    k0 = max(0, min(len(loud) - 1, int(round(beat * 4))))
+    k1 = max(k0 + 1, min(len(loud), int(round((beat + width) * 4))))
+    return sum(loud[k0:k1]) / (k1 - k0)
+
+
+def note_gain(loud, beat):
+    """Volume d'une pièce ou d'un ennemi : 0,35 dans un passage calme, 1 quand le morceau est fort. Les sons se fondent
+    dans la musique au lieu de ressortir dans les passages doux (retour du 29/11 : « surtout quand les niveaux sont
+    lents »)."""
+    if loud is None:
+        return 1.0
+    return round(0.35 + 0.65 * min(1.0, loudness_at(loud, beat)), 2)
+
+
+# réglés sur les 9 niveaux (29/11) : 0 % de notes dans le tiers le plus rugueux (13 % sans le tri), 77 % dans l'accord
+# mesuré (les autres doublent une note douce de ce qui sonne, souvent la mélodie), pas moyen ≤ 2,4 demi-tons, 1 % de
+# sauts de plus d'une quinte, 20 % de notes répétées
+ROUGH_W, SUPPORT_W, STEP_W, REPEAT_W, CENTER_W = 1.0, 0.45, 0.05, 0.35, 0.01
+SMOOTH_KEEP = 0.4                    # on ne choisit que parmi les 40 % de notes les plus douces à cet instant
+DENSE_GAP = 0.16                     # niveau rapide (Fiche.dense) : un son à moins de 160 ms du précédent ne change pas de note
+
+
+def note_costs(data, beat, center, lo, hi, prev=None, shift=0):
+    """Coût de chaque note MIDI de [lo, hi] pour un son posé au temps `beat` (ADR-051) : rugosité réelle qu'elle
+    ajouterait à ce qui sonne (`rough` de tools/chroma-song.py, mélodie comprise), pénalité si sa classe de hauteur ne
+    sonne pas dans le morceau à ce moment, et, dans une suite de pièces, le saut depuis la note précédente (petits pas,
+    sans répéter). `shift` : décalage du son réel (l'ennemi sonne une octave sous la note écrite)."""
+    chroma, rough, r0 = data["chroma"], data.get("rough"), data.get("rough_midi0", 36)
+    k = max(0, min(len(chroma) - 1, int(round(beat * 4))))
+    v = _energy(chroma, beat, 0.5)
+    if sum(sorted(v)[-3:]) / (sum(v) or 1.0) < 0.42:              # accord flou : on écoute un temps
+        v = _energy(chroma, beat, 1.0)
+    top = max(v) or 1.0
+    costs = {}
+    for m in range(lo, hi + 1):
+        c = SUPPORT_W * (1.0 - v[m % 12] / top)
+        if rough is not None:
+            row = rough[min(k, len(rough) - 1)]
+            idx = m + shift - r0
+            c += ROUGH_W * (row[idx] / 99.0 if 0 <= idx < len(row) else 0.5)
+        if prev is None:
+            c += CENTER_W * abs(m - center)
+        else:
+            c += STEP_W * abs(m - prev) + (REPEAT_W if m == prev else 0.0)
+        costs[m] = c
+    if rough is not None:                                         # seulement les notes les plus douces à cet instant
+        row = rough[min(k, len(rough) - 1)]
+        rv = {m: row[m + shift - r0] for m in costs if 0 <= m + shift - r0 < len(row)}
+        if rv:
+            lim = sorted(rv.values())[int(len(rv) * SMOOTH_KEEP)]
+            kept = {m: c for m, c in costs.items() if rv.get(m, 99) <= lim}
+            costs = kept or costs
+    return costs
+
+
 def harmonize(events, song):
-    """Notes des pièces et des ennemis prises dans l'accord qui sonne vraiment à leur temps (retour du 29/11 : « ça
-    sonne archi faux »). Une suite de pièces (moins d'un temps entre deux) monte en arpège dans l'accord, dans le
-    registre de la mélodie (`register_center`) ; un ennemi joue la note la plus forte de l'accord. En demi-tons par
-    rapport au la 880 Hz du son de pièce. Sans chromagramme (tools/chroma-song.py), rien ne change."""
-    chroma = load_chroma()
-    if chroma is None:
+    """Notes des pièces et des ennemis choisies sur ce qui sonne vraiment à leur temps (retours du 29/11 : « ça sonne
+    archi faux », puis « encore des notes qui ressortent »). Pour chaque son, parmi les notes du registre (−6 à +9
+    demi-tons autour de la mélodie, `register_center`), celle qui coûte le moins (`note_costs`) : la rugosité réelle
+    avec le morceau à cet instant, la présence de sa note dans ce qui sonne, et, dans une suite de pièces (moins d'un
+    temps entre deux), des petits pas. Chaque son porte aussi le volume du morceau (`vol`). En demi-tons par rapport au
+    la 880 Hz du son de pièce. Sans données (tools/chroma-song.py), rien ne change."""
+    data = _chroma_file()
+    if data is None:
         return events
+    loud = data.get("loud")
     center = register_center(song)
-    lo, hi = center - 6, center + 12
+    lo, hi = center - 6, center + 9
+    dense = getattr(FICHE, "dense", False)
     prev_beat, prev = None, None
     for e in sorted((e for e in events if e["type"] == "lum_at" and (e.get("params") or {}).get("hasNote")),
                     key=lambda e: e["beat"]):
-        tones = set(coin_tones(chroma, e["beat"]))
-        cands = [m for m in range(lo, hi + 1) if m % 12 in tones]
-        if prev is None or e["beat"] - prev_beat > 1.0:
-            note = cands[0]                                   # début d'une suite : la note la plus grave de l'accord
+        in_run = prev is not None and e["beat"] - prev_beat <= 1.0
+        vol = note_gain(loud, e["beat"])
+        if dense and in_run and (e["beat"] - prev_beat) * SPB < DENSE_GAP and prev in note_costs(data, e["beat"], center, lo, hi):
+            note, vol = prev, round(vol * getattr(FICHE, "dense_gain", 0.55), 2)   # rafale : même note, plus bas (pas de bouillie)
         else:
-            up = [m for m in cands if m > prev]
-            note = up[0] if up else cands[0]                  # la suivante au-dessus ; en haut, on repart d'en bas
+            costs = note_costs(data, e["beat"], center, lo, hi, prev if in_run else None)
+            note = min(costs, key=lambda m: (costs[m], m))
         e["params"]["note"] = note - LUM_BASE_MIDI
+        e["params"]["vol"] = max(0.2, vol)
         prev_beat, prev = e["beat"], note
     for e in events:
         if e["type"] == "enemy":
-            root = chord_at(chroma, e["beat"])[0]
-            m = min((m for m in range(center - 6, center + 6) if m % 12 == root), key=lambda m: abs(m - center))
+            costs = note_costs(data, e["beat"], center, center - 6, center + 5, shift=-12)   # sonne une octave plus bas
+            m = min(costs, key=lambda m: (costs[m], m))
             p = dict(e.get("params") or {})
             p["hasNote"] = True
             p["note"] = m - LUM_BASE_MIDI
+            p["vol"] = note_gain(loud, e["beat"])
             e["params"] = p
     return events
 
@@ -1121,6 +1200,8 @@ def table(events):
 def write(events, rail, out, checkpoints_=()):
     head = {"id": FICHE.id, "title": FICHE.title, "bpm": BPM,
             "offsetMs": int(OFFSET * 1000), "beatsPerBar": 4, "runSpeed": RUN_SPEED, "zoom": ZOOM, "railStep": 0.25}
+    if getattr(FICHE, "sfx", ""):
+        head["sfx"] = FICHE.sfx                         # timbre des pièces et ennemis (ADR-051)
     sections = [dict({"name": n, "startBeat": b}, **({"biome": BIOMES[n]} if n in BIOMES else {})) for n, b in SECTIONS]
     s = json.dumps(head, ensure_ascii=False, indent=2)[:-2]
     s += ',\n  "sections": [\n' + ",\n".join("    " + json.dumps(x, ensure_ascii=False) for x in sections) + "\n  ],\n"

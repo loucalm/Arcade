@@ -57,12 +57,9 @@ namespace Kenta.UI
             holdDir = 0;
             Done = false;
             if (scoreText != null) scoreText.Text = $"SCORE {score:D6}";
-            var profile = GameSession.Hero != null ? GameSession.Hero : theme.heroes[0];
-            if (hero != null)
-            {
-                hero.sprite = profile.sprites.jump;           // bondit de joie (pas de pose de victoire dans le PDF)
-                ((RectTransform)hero.transform).sizeDelta = hero.sprite.rect.size;
-            }
+            // plus de héros en pose de saut à côté du score (retour du 30/11 : « c'est moche ») ; l'écran sera refait
+            // avec la passe visuelle des écrans de fin
+            if (hero != null) hero.enabled = false;
             Paint();
         }
 

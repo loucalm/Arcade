@@ -250,6 +250,7 @@ FICHE = Fiche(
     analysis="level01_analysis.json",
     build=build,
     zoom=480, zoom_wide=640,                 # vitesse : 3,2 u par temps, soit 8 u/s à 150 BPM
+    sfx="chip",                              # morceau 8-bit : pièces et ennemis en chiptune (ADR-051)
     scale=(9, 0, 2, 4, 7),                   # la mineur pentatonique (la, do, ré, mi, sol)
     mechanics=ALL - {"laser", "speed_change"},  # tout : c'est le cumul ; laser = boss N9, speed_change = accélération N8
     margin_ms=120.0,

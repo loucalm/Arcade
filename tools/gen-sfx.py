@@ -63,9 +63,32 @@ def flute(f, dur, decay):
             * (math.sin(2 * math.pi * f * i / SR + 0.15 * math.sin(2 * math.pi * 6 * i / SR))
                + 0.25 * math.sin(4 * math.pi * f * i / SR)) * 0.7 for i in range(n)]
 save(os.path.join(out, "sfx_hit_kenta.wav"), mix(noise(0.09, 38, 0.85), [0.6 * x for x in sweep(230, 180, 0.08, 30)]))
-save(os.path.join(out, "sfx_hit_aiko.wav"), mix(flute(1046.5, 0.16, 18), [0.25 * x for x in noise(0.03, 80, 0.9)]))
-save(os.path.join(out, "sfx_hit_ryo.wav"), mix(sweep(110, 98, 0.16, 14, lambda ph: math.sin(ph) + 0.35 * math.sin(2 * ph)),
-                                            [0.3 * x for x in noise(0.03, 90, 0.4)]))
+# Coups de katana d'Aiko et de Ryo (refaits le 30/11) : avant, une note de flûte (do 1046 Hz, « perturbante » : une note
+# fixe qui sonne faux sur la musique) et un grondement à 110 Hz (inaudible : couvert par la basse du morceau). Plus de
+# note : des souffles de lame, chacun son caractère. Aiko : vif et aérien (souffle clair qui enfle puis coupe sec) ;
+# Ryo : lourd et tranchant (claquement aigu, souffle sombre, coup sourd riche en harmoniques, audible sur un petit
+# haut-parleur). Bruit tiré d'un générateur à part, et les tirages des anciens sons consommés : les sons d'après ne
+# changent pas.
+_rng_main = rng
+for _ in range(2 * int(0.03 * SR)):
+    _rng_main.random()
+rng = random.Random(30)
+
+
+def swell(part, rise):
+    """Enveloppe qui enfle sur `rise` secondes (un souffle qui arrive), puis garde la décroissance de `part`."""
+    n = int(rise * SR)
+    return [x * min(1.0, i / max(1, n)) for i, x in enumerate(part)]
+
+
+save(os.path.join(out, "sfx_hit_aiko.wav"), mix(swell(noise(0.11, 30, 0.92), 0.025),
+                                             [0.45 * x for x in swell(noise(0.09, 34, 0.55), 0.02)],
+                                             [0.35 * x for x in noise(0.008, 400, 0.95)]))
+heavy = lambda ph: math.sin(ph) + 0.5 * math.sin(2 * ph) + 0.3 * math.sin(3 * ph) + 0.15 * math.sin(5 * ph)
+save(os.path.join(out, "sfx_hit_ryo.wav"), mix([0.8 * x for x in noise(0.012, 300, 0.95)],
+                                            swell(noise(0.15, 18, 0.55), 0.012),
+                                            [0.5 * x for x in sweep(200, 75, 0.12, 16, heavy)]))
+rng = _rng_main
 # Lasers de la Sourdine (niveau 9, 2026-11-29) : « tic » d'annonce sur les temps avant le tir (hauteur changée en jeu :
 # aigu = laser haut, rester au sol ; grave = laser bas, sauter), puis le « zap » pile sur le tir.
 save(os.path.join(out, "sfx_laser_tick.wav"), mix(sweep(880, 880, 0.08, 30, square), [0.4 * x for x in sweep(1760, 1760, 0.05, 50)]))
@@ -120,4 +143,31 @@ save(os.path.join(out, "sfx_enemy_note.wav"), pluck(440))
 save(os.path.join(out, "sfx_lum_mid.wav"), bell(440, 0.5))
 save(os.path.join(out, "sfx_lum_low.wav"), bell(220, 0.6))
 save(os.path.join(out, "sfx_enemy_note_low.wav"), pluck(110, 0.36))
+# Timbre chiptune (29/11, « que le son s'intègre dans la musique ») pour les morceaux 8-bit (chart `sfx: chip`) : la
+# pièce en onde pulse à 25 % (le son d'une voix de console), adoucie d'un filtre ; l'ennemi en onde triangle, la basse
+# des consoles. Mêmes hauteurs que la kalimba et la note pincée : le jeu choisit la plus proche (ActionSfx.Pick).
+def chip_pulse(f, dur=0.22):
+    n = int(SR * dur)
+    out, lp = [], 0.0
+    for i in range(n):
+        t = i / SR
+        ph = (f * t) % 1.0
+        raw = 1.0 if ph < 0.25 else -0.35
+        lp += 0.35 * (raw - lp)
+        out.append(lp * min(1.0, t / 0.002) * math.exp(-t * 11))
+    return out
+def chip_triangle(f, dur=0.3):
+    n = int(SR * dur)
+    out = []
+    for i in range(n):
+        t = i / SR
+        ph = (f * t) % 1.0
+        tri = 4 * ph - 1 if ph < 0.5 else 3 - 4 * ph
+        out.append(tri * min(1.0, t / 0.002) * math.exp(-t * 8))
+    return out
+save(os.path.join(out, "sfx_lum_chip.wav"), chip_pulse(880))
+save(os.path.join(out, "sfx_lum_chip_mid.wav"), chip_pulse(440, 0.26))
+save(os.path.join(out, "sfx_lum_chip_low.wav"), chip_pulse(220, 0.3))
+save(os.path.join(out, "sfx_enemy_note_chip.wav"), chip_triangle(440))
+save(os.path.join(out, "sfx_enemy_note_chip_low.wav"), chip_triangle(110, 0.36))
 print("ok")

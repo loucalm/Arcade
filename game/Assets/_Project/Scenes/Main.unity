@@ -2606,6 +2606,11 @@ MonoBehaviour:
   lumMid: {fileID: 8300000, guid: cebea4d648c6f4da1a26a4f3bd8b518c, type: 3}
   lumLow: {fileID: 8300000, guid: f1ecbcc34fd344416b480c3b0d7bb853, type: 3}
   enemyNoteLow: {fileID: 8300000, guid: 013b0d20815e9497baebcff217f033f8, type: 3}
+  lumChip: {fileID: 8300000, guid: 44334954097eb4768a8918be87787827, type: 3}
+  lumChipMid: {fileID: 8300000, guid: 18da3b4484b914fc3a5968a657b5876c, type: 3}
+  lumChipLow: {fileID: 8300000, guid: 798364f9524364b87b294696fa45a049, type: 3}
+  enemyNoteChip: {fileID: 8300000, guid: 97d6e40e483bf4172a33c245e5256b8a, type: 3}
+  enemyNoteChipLow: {fileID: 8300000, guid: d33817ffdb6dd4ce1aeb00577a71d779, type: 3}
   lumGain: 0.3
   voices: 12
   quantizeBeats: 0.25

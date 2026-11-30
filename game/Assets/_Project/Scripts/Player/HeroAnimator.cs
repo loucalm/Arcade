@@ -46,11 +46,33 @@ namespace Kenta.Player
         [SerializeField] float drumLaunchPart = 0.45f;
         [Tooltip("Distance (u) d'un cycle de course sur le mur.")]
         [SerializeField] float wallStrideUnits = 2f;
+        [Tooltip("Cycles de course par seconde, au plus : au-delà, la foulée s'allonge (à 15 u/s, les 8 images défilaient à 50 i/s et les jambes tremblaient).")]
+        [SerializeField] float maxRunCycles = 3f;
+
+        /// <summary>Un pied se pose (images 1 et 5 de la course, au sol) : position des pieds. Pour la poussière (FX/SpeedFx).</summary>
+        public event System.Action<Vector3> FootDown;
 
         // lus sur la position du héros (rien n'est changé à sa physique)
         Vector3 lastPos;
         bool hasLastPos, wasGrounded;
         float slope, pathDistance, airborneAt = -99f, deadAt = -1f, doneAt = -1f;
+        float runSpeed;               // vitesse horizontale lissée (u/s), pour la cadence
+        int lastRunFrame = -1;
+
+        /// <summary>
+        /// Facteur d'allongement de la foulée : 1 tant que la course tient sous `maxCycles` cycles par seconde, puis
+        /// vitesse / (foulée × maxCycles). La distance de foulée avance d'autant moins vite, sans à-coup quand la vitesse change.
+        /// </summary>
+        public static float CadenceScale(float speed, float stride, float maxCycles)
+        {
+            if (stride <= 0f || maxCycles <= 0f || speed <= 0f) return 1f;
+            return Mathf.Max(1f, speed / (stride * maxCycles));
+        }
+
+        /// <summary>Vitesse horizontale lissée du héros (u/s).</summary>
+        public float RunSpeed => runSpeed;
+        /// <summary>Le sprite du héros (images rémanentes de FX/SpeedFx).</summary>
+        public SpriteRenderer Target => target;
 
         /// <summary>
         /// Image d'une chute depuis un bord, `elapsed` s après avoir quitté le sol : image 0 (le pas dans le vide) pendant
@@ -154,16 +176,19 @@ namespace Kenta.Player
             }
             float dx = p.x - lastPos.x, dy = p.y - lastPos.y;
             if (player.IsInverted) dy = -dy;                         // au plafond, « monter » se lit à l'envers
+            float dt = Time.deltaTime;
+            if (dt > 1e-5f) runSpeed = Mathf.Lerp(runSpeed, Mathf.Max(0f, dx) / dt, 0.15f);
+            float k = CadenceScale(runSpeed, strideUnits, maxRunCycles);   // foulée allongée à haute vitesse
             if (grounded && dx > 1e-4f)
             {
                 float s = dy / dx;
                 slope = Mathf.Lerp(slope, s, 0.5f);                  // lissé : pas de bascule d'une image à l'autre
-                pathDistance += Mathf.Sqrt(dx * dx + dy * dy);
+                pathDistance += Mathf.Sqrt(dx * dx + dy * dy) / k;
             }
             else
             {
                 if (!grounded) slope = 0f;
-                pathDistance += Mathf.Max(0f, dx);
+                pathDistance += Mathf.Max(0f, dx) / k;
             }
             if (wasGrounded && !grounded) airborneAt = Time.time;
             wasGrounded = grounded;
@@ -208,6 +233,8 @@ namespace Kenta.Player
                 if (sprites.vine != null) return sprites.vine;
             }
 
+            if (player.IsOnSpring)                                     // sur le ressort d'un cuirassé : accroupi, prêt à partir
+                return sprites.crouch != null ? sprites.crouch : sprites.idle;
             if (!player.IsGrounded)
             {
                 // envol d'un tambour : accroupi, détente, étoile, puis la vrille du saut
@@ -240,7 +267,14 @@ namespace Kenta.Player
                 return sprites.crouch != null ? sprites.crouch : sprites.idle;
             var cycle = sprites.runCycle;
             if (cycle == null || cycle.Length == 0) return sprites.run;
-            return cycle[RunFrameIndex(pathDistance, strideUnits, cycle.Length)];
+            int rf = RunFrameIndex(pathDistance, strideUnits, cycle.Length);
+            if (rf != lastRunFrame)
+            {
+                // pied posé : images 1 et 5 d'un cycle de 8 (le début de chaque pas)
+                if (player.IsGrounded && cycle.Length >= 8 && (rf == 0 || rf == cycle.Length / 2)) FootDown?.Invoke(player.transform.position);
+                lastRunFrame = rf;
+            }
+            return cycle[rf];
         }
 
         static int Count(Sprite[] frames) => frames == null ? 0 : frames.Length;

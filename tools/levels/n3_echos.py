@@ -173,6 +173,7 @@ FICHE = Fiche(
     build=build,
     # vue 480 ; plan large (640) seulement là où un ennemi se verrait trop tard en vue serrée
     zoom=480, zoom_wide=640, wide_on_refrains=False,
+    sfx="chip",                              # morceau 8-bit : pièces et ennemis en chiptune (ADR-051)
     scale=(5, 7, 9, 10, 0),                  # fa, sol, la, si♭, do : les notes de la mélodie (fa majeur)
     mechanics=frozenset({"gap", "wall", "step", "enemy", "stomp", "vine", "flyer", "orb", "gravity"}),
     margin_ms=120.0,

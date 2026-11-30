@@ -21,6 +21,8 @@ namespace Kenta.Rhythm
         [SerializeField] AudioClip enemyNote;
         [Tooltip("Mêmes sons, plus graves (la 440 et 220 Hz pour la pièce, 110 Hz pour l'ennemi) : le jeu prend le plus proche de la note (ADR-051).")]
         [SerializeField] AudioClip lumMid, lumLow, enemyNoteLow;
+        [Tooltip("Version chiptune (morceaux 8-bit, chart `sfx: chip`) : pièce en onde pulse 880 / 440 / 220 Hz, ennemi en triangle 440 / 110 Hz.")]
+        [SerializeField] AudioClip lumChip, lumChipMid, lumChipLow, enemyNoteChip, enemyNoteChipLow;
         [Tooltip("Volume des pièces (0,55 jusqu'au 29/11 : trop fort, couvrait la musique).")]
         [SerializeField, Range(0f, 1f)] float lumGain = 0.3f;
         [SerializeField, Min(1)] int voices = 12;
@@ -63,11 +65,13 @@ namespace Kenta.Rhythm
         /// pièces), en note pincée une octave plus bas, jouée sur le temps de l'ennemi (retour du 29/11 : des sons qui
         /// viennent de la musique). Sans note ou sans son : rien.
         /// </summary>
-        public void EnemyNote(int semitones, double beat)
+        public void EnemyNote(int semitones, double beat, float gain = 0f)
         {
+            bool chip = Chip && enemyNoteChip != null;
             // une octave sous la pièce : la 440 Hz = -12, la 110 Hz = -36 dans le repère de la pièce (la 880 Hz)
-            var clip = Pick(semitones - 12, enemyNote, -12, enemyNoteLow, -36, null, 0, out float pitch);
-            if (clip != null) PlayAtBeat(clip, pitch, 0.5f, beat);
+            var clip = chip ? Pick(semitones - 12, enemyNoteChip, -12, enemyNoteChipLow, -36, null, 0, out float pitch)
+                            : Pick(semitones - 12, enemyNote, -12, enemyNoteLow, -36, null, 0, out pitch);
+            if (clip != null) PlayAtBeat(clip, pitch, 0.45f * (gain > 0f ? gain : 1f), beat);
         }
         public void Land() => Play(land, 1f, 0.5f, quantized: false);
         public void Hurt() => Play(hurt, 1f, 0.9f, quantized: false);
@@ -87,10 +91,19 @@ namespace Kenta.Rhythm
         /// dès qu'on passe à moins du rayon de ramassage, soit environ 0,3 temps avant elle : la quantification à la
         /// double-croche la plus proche la faisait sonner une double-croche trop tôt, à chaque pièce.
         /// </summary>
-        public void LumNote(int semitones, double beat)
+        /// <summary>Timbre du niveau : chiptune pour un morceau 8-bit (RunManager, d'après la chart), sinon kalimba.</summary>
+        public bool Chip { get; set; }
+
+        /// <summary>
+        /// Pièce : note de l'accord qui sonne (`semitones` par rapport au la 880 Hz), sur son temps, au volume du morceau à
+        /// ce moment (`gain` 0…1 ; 0 = plein), dans le timbre du niveau (ADR-051).
+        /// </summary>
+        public void LumNote(int semitones, double beat, float gain = 0f)
         {
-            var clip = Pick(semitones, lum, 0, lumMid, -12, lumLow, -24, out float pitch);
-            PlayAtBeat(clip, pitch, lumGain, beat);
+            bool chip = Chip && lumChip != null;
+            var clip = chip ? Pick(semitones, lumChip, 0, lumChipMid, -12, lumChipLow, -24, out float pitch)
+                            : Pick(semitones, lum, 0, lumMid, -12, lumLow, -24, out pitch);
+            PlayAtBeat(clip, pitch, lumGain * (gain > 0f ? gain : 1f), beat);
         }
 
         /// <summary>

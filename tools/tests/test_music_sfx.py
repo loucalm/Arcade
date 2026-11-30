@@ -25,36 +25,43 @@ def charts():
             yield m.name, fiche, json.load(open(path, encoding="utf-8"))
 
 
-def test_every_enemy_plays_the_chord_that_sounds():
-    """Chaque ennemi porte la note la plus forte de l'accord qui sonne à son temps (chromagramme du morceau,
-    tools/chroma-song.py), dans le registre de la mélodie."""
+def test_every_enemy_plays_one_of_the_smoothest_notes():
+    """Chaque ennemi porte une des notes les plus douces avec ce qui sonne à son temps (rugosité mesurée sur le
+    morceau, tools/chroma-song.py ; il sonne une octave sous la note écrite), dans le registre de la mélodie."""
     for name, fiche, chart in charts():
-        song = engine.load_analysis()
-        chroma = engine.load_chroma()
-        assert chroma is not None, name
-        center = engine.register_center(song)
+        data = engine._chroma_file()
+        assert data is not None and data.get("rough"), name
+        center = engine.register_center(engine.load_analysis())
         enemies = [e for e in chart["events"] if e["type"] == "enemy"]
         assert enemies, name
         for e in enemies:
             p = e.get("params") or {}
             assert p.get("hasNote") is True, (name, e["beat"])
             midi = engine.LUM_BASE_MIDI + p["note"]
-            assert midi % 12 == engine.chord_at(chroma, e["beat"])[0], (name, e["beat"], p["note"])
-            assert center - 6 <= midi < center + 6, (name, e["beat"], p["note"], center)
+            assert midi in engine.note_costs(data, e["beat"], center, center - 6, center + 5, shift=-12), (name, e["beat"])
 
 
-def test_coin_runs_climb_in_the_chord():
-    """Une suite de pièces (moins d'un temps entre deux) monte dans l'accord : au moins une fois sur deux, la note est plus haute que la
-    précédente, sauf quand elle repart d'en bas."""
+def test_coin_runs_move_by_small_steps_and_follow_the_song_volume():
+    """Une suite de pièces (moins d'un temps entre deux) avance par petits pas dans l'accord, comme un arpège joué
+    (en moyenne moins de 4 demi-tons, jamais plus d'une octave) ; chaque pièce et chaque ennemi porte le volume du
+    morceau à son temps (0,35 à 1 ; 0,2 au plus bas dans une rafale d'un niveau rapide)."""
     for name, fiche, chart in charts():
         coins = sorted((e for e in chart["events"] if e["type"] == "lum_at" and (e.get("params") or {}).get("hasNote")),
                        key=lambda e: e["beat"])
-        ups = steps = 0
-        for a, b in zip(coins, coins[1:]):
-            if b["beat"] - a["beat"] <= 1.0:
-                steps += 1
-                ups += b["params"]["note"] > a["params"]["note"]
-        assert steps == 0 or ups / steps >= 0.5, (name, ups, steps)
+        steps = [abs(b["params"]["note"] - a["params"]["note"]) for a, b in zip(coins, coins[1:])
+                 if b["beat"] - a["beat"] <= 1.0]
+        assert not steps or sum(steps) / len(steps) < 4.0, (name, sum(steps) / len(steps))
+        assert max(steps or [0]) <= 12, name
+        for e in chart["events"]:
+            p = e.get("params") or {}
+            if p.get("hasNote") and e["type"] in ("lum_at", "enemy"):
+                assert 0.2 <= p["vol"] <= 1.0, (name, e["beat"], p.get("vol"))
+
+
+def test_chiptune_levels_ask_for_the_chip_timbre():
+    """Les morceaux 8-bit (fiche `sfx="chip"`) l'écrivent dans la chart : le jeu y joue pièces et ennemis en chiptune."""
+    for name, fiche, chart in charts():
+        assert chart.get("sfx", "") == fiche.sfx, name
 
 
 def test_portal_field_tiles_loop_and_scroll():
