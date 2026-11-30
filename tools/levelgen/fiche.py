@@ -94,6 +94,7 @@ class Fiche:
     sfx: str = ""                            # timbre des pièces et ennemis : "chip" (morceau 8-bit) ou "" = kalimba (ADR-051)
     coin_octave: int = 0                     # registre des pièces : en octaves autour de la mélodie (-1 : un niveau grave, ADR-051)
     dense: bool = False                      # niveau rapide : dans une rafale (< 160 ms), la note reprend la précédente, plus bas
+    dense_gain: float = 0.55                 # volume de cette reprise (× celui du morceau) ; plus bas si les rafales abondent
     coin_shift: int = 0                      # et réglage fin en demi-tons (-5 à la Sylve : ses aigus sonnaient bizarres)
     checkpoint_every: int = 8                # un point de reprise par phrase de N temps (ADR-033)
     biomes: dict = field(default_factory=dict)   # section → asset de biome (changement de monde ; vide = un thème)

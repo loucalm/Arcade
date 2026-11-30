@@ -65,6 +65,8 @@ namespace Kenta.Player
         public bool IsClimbing { get; private set; }
         /// <summary>En vol après un tambour-tremplin.</summary>
         public bool IsBouncing { get; private set; }
+        /// <summary>Enfoncé sur le ressort d'un cuirassé, juste avant le grand rebond (HeroAnimator : accroupi).</summary>
+        public bool IsOnSpring => holdStomp != null;
         public float VelocityY => vy;
         /// <summary>Le coup de poing est en cours (pose « hit » et croissant visibles).</summary>
         public bool IsPunching => slashTimer > 0f;
@@ -109,8 +111,11 @@ namespace Kenta.Player
         double vineGrabBeat;                  // temps où l'on a attrapé la liane en cours
         int vineCursor;
         double lastJumpDownBeat = -99;
-        // Ennemi cuirassé écrasé : on attend l'appui du grand rebond (sinon petit rebond)
-        LevelObject pendingStomp;
+        // Ennemi cuirassé écrasé : le héros s'enfonce sur le ressort jusqu'à son temps (holdStomp), puis le grand rebond ;
+        // un appui juste après le contact compte encore pour le timing (pendingStomp)
+        LevelObject pendingStomp, holdStomp;
+        double holdStartBeat;
+        float holdStartY;
         int orbCursor;
         double lastOrbBeat = -99;             // temps de la dernière note de saut prise : un appui ne sert qu'à une note
         float frameStartY, curSpb = 0.4f, curGravity = 75f, curJumpAirBeats = 1f;
@@ -176,7 +181,7 @@ namespace Kenta.Player
             vine = null;
             vineCursor = LevelBuilder.FirstIndexAfter(level.Vines, x);
             orbCursor = LevelBuilder.FirstIndexAfter(level.Orbs, x - 2f);
-            pendingStomp = null;
+            pendingStomp = holdStomp = null;
             flipCursor = 0;
             while (flipCursor < level.GravityFlips.Count && level.GravityFlips[flipCursor].x <= beat) flipCursor++;
             lastJumpDownBeat = -99;
@@ -341,11 +346,15 @@ namespace Kenta.Player
                 squash = Squash(1.2f, 0.92f);
             }
 
-            // Rebond sur un cuirassé : l'appui (en avance ou juste après l'avoir écrasé) donne le grand rebond
+            // Cuirassé déjà écrasé (le grand rebond est parti) : un appui juste après compte encore pour le timing
             float pressWin = EffectivePressWindow;
             if (pendingStomp != null)
             {
-                if (lastJumpDownBeat >= pendingStomp.beat - pressWin) BigBounce(pendingStomp, beat, x);
+                if (lastJumpDownBeat >= pendingStomp.beat - pressWin)
+                {
+                    run.OnObstacleCleared(pendingStomp, lastJumpDownBeat);
+                    pendingStomp = null;
+                }
                 else if (beat > pendingStomp.beat + pressWin) pendingStomp = null;
             }
             // Notes de saut : en l'air près d'une note, l'appui relance le saut
@@ -355,6 +364,27 @@ namespace Kenta.Player
             if (vine == null) TryGrabVine(x);
             bool swinging = vine != null && Swing(x, beat, spb, gravity);
             if (swinging) ground = Terrain;
+
+            // Cuirassé écrasé : le héros s'enfonce sur le ressort jusqu'au temps du cuirassé, puis un seul grand rebond
+            // (même règle dans levelgen/engine.py, `hold`)
+            if (holdStomp != null)
+            {
+                double span = System.Math.Max(1e-6, holdStomp.beat - holdStartBeat);
+                float u = Mathf.Clamp01((float)((beat - holdStartBeat) / span));
+                y = holdStartY + (holdStomp.bounds.yMax - holdStartY) * u;
+                vy = 0f;
+                grounded = false;
+                swinging = true;                                   // pas de gravité pendant l'appui sur le ressort
+                if (beat >= holdStomp.beat)
+                {
+                    var o = holdStomp;
+                    holdStomp = null;
+                    swinging = false;
+                    LaunchTo(o.beat + o.airBeats, beat, x);        // étiré vers le haut, comme un ressort qui se détend
+                    CameraRig.Instance?.Shake(0.1f, 0.1f);
+                    FxPool.Instance?.Burst(new Vector2(x, WorldY), Color.white, 10, 5f, 0.12f, 0.3f, 3f, 0f);
+                }
+            }
 
             // Intégration verticale
             frameStartY = y;
@@ -564,29 +594,35 @@ namespace Kenta.Player
             }
         }
 
-        /// <summary>Écrase un cuirassé : petit rebond tout de suite ; l'appui (déjà fait ou juste après) donne le grand rebond.</summary>
+        /// <summary>
+        /// Écrase un cuirassé : un seul rebond (30/11 : avant, un petit rebond d'un demi-temps, puis le grand à l'appui,
+        /// se lisaient comme deux « bumps »). Le héros s'enfonce sur le ressort jusqu'au temps du cuirassé, puis le grand
+        /// rebond part, appui ou pas. L'appui ne fait plus que noter le timing : fait en avance, il compte tout de suite ;
+        /// juste après, dans la fenêtre (pendingStomp). Même règle dans le simulateur (`levelgen/engine.py`).
+        /// </summary>
         void Stomp(LevelObject o, double beat, float x)
         {
             o.bumped = true;                                       // il reste là : c'est un tremplin
             run.OnEnemyStomped(o);
             y = Mathf.Max(y, o.bounds.yMax);
-            float t = 0.5f * curSpb;                               // petit rebond : un demi-temps, retombe à la même hauteur
-            vy = 0.5f * curGravity * t;
+            vy = 0f;
             grounded = false;
-            airStartBeat = beat;
-            airBeats = 0.5f;
-            squash = Squash(1.3f, 0.75f);
-            pendingStomp = o;
-            if (lastJumpDownBeat >= o.beat - EffectivePressWindow) BigBounce(o, beat, x);
-        }
-
-        void BigBounce(LevelObject o, double beat, float x)
-        {
+            jumpBufferBeat = -99;
+            squash = Squash(1.3f, 0.75f);                          // écrasé sur le ressort
+            if (beat >= o.beat)
+            {
+                LaunchTo(o.beat + o.airBeats, beat, x);
+                CameraRig.Instance?.Shake(0.1f, 0.1f);
+            }
+            else
+            {
+                holdStomp = o;
+                holdStartBeat = beat;
+                holdStartY = y;
+            }
             pendingStomp = null;
-            LaunchTo(o.beat + o.airBeats, beat, x);
-            run.OnObstacleCleared(o, lastJumpDownBeat);
-            CameraRig.Instance?.Shake(0.1f, 0.1f);
-            FxPool.Instance?.Burst(new Vector2(x, WorldY), Color.white, 10, 5f, 0.12f, 0.3f, 3f, 0f);
+            if (lastJumpDownBeat >= o.beat - EffectivePressWindow) run.OnObstacleCleared(o, lastJumpDownBeat);
+            else pendingStomp = o;
         }
 
         /// <summary>Calque de l'image du héros : devant (calque acteurs) ou dans l'arrière-plan (calque monde, derrière le niveau).</summary>

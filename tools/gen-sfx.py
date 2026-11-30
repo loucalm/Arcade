@@ -63,9 +63,32 @@ def flute(f, dur, decay):
             * (math.sin(2 * math.pi * f * i / SR + 0.15 * math.sin(2 * math.pi * 6 * i / SR))
                + 0.25 * math.sin(4 * math.pi * f * i / SR)) * 0.7 for i in range(n)]
 save(os.path.join(out, "sfx_hit_kenta.wav"), mix(noise(0.09, 38, 0.85), [0.6 * x for x in sweep(230, 180, 0.08, 30)]))
-save(os.path.join(out, "sfx_hit_aiko.wav"), mix(flute(1046.5, 0.16, 18), [0.25 * x for x in noise(0.03, 80, 0.9)]))
-save(os.path.join(out, "sfx_hit_ryo.wav"), mix(sweep(110, 98, 0.16, 14, lambda ph: math.sin(ph) + 0.35 * math.sin(2 * ph)),
-                                            [0.3 * x for x in noise(0.03, 90, 0.4)]))
+# Coups de katana d'Aiko et de Ryo (refaits le 30/11) : avant, une note de flûte (do 1046 Hz, « perturbante » : une note
+# fixe qui sonne faux sur la musique) et un grondement à 110 Hz (inaudible : couvert par la basse du morceau). Plus de
+# note : des souffles de lame, chacun son caractère. Aiko : vif et aérien (souffle clair qui enfle puis coupe sec) ;
+# Ryo : lourd et tranchant (claquement aigu, souffle sombre, coup sourd riche en harmoniques, audible sur un petit
+# haut-parleur). Bruit tiré d'un générateur à part, et les tirages des anciens sons consommés : les sons d'après ne
+# changent pas.
+_rng_main = rng
+for _ in range(2 * int(0.03 * SR)):
+    _rng_main.random()
+rng = random.Random(30)
+
+
+def swell(part, rise):
+    """Enveloppe qui enfle sur `rise` secondes (un souffle qui arrive), puis garde la décroissance de `part`."""
+    n = int(rise * SR)
+    return [x * min(1.0, i / max(1, n)) for i, x in enumerate(part)]
+
+
+save(os.path.join(out, "sfx_hit_aiko.wav"), mix(swell(noise(0.11, 30, 0.92), 0.025),
+                                             [0.45 * x for x in swell(noise(0.09, 34, 0.55), 0.02)],
+                                             [0.35 * x for x in noise(0.008, 400, 0.95)]))
+heavy = lambda ph: math.sin(ph) + 0.5 * math.sin(2 * ph) + 0.3 * math.sin(3 * ph) + 0.15 * math.sin(5 * ph)
+save(os.path.join(out, "sfx_hit_ryo.wav"), mix([0.8 * x for x in noise(0.012, 300, 0.95)],
+                                            swell(noise(0.15, 18, 0.55), 0.012),
+                                            [0.5 * x for x in sweep(200, 75, 0.12, 16, heavy)]))
+rng = _rng_main
 # Lasers de la Sourdine (niveau 9, 2026-11-29) : « tic » d'annonce sur les temps avant le tir (hauteur changée en jeu :
 # aigu = laser haut, rester au sol ; grave = laser bas, sauter), puis le « zap » pile sur le tir.
 save(os.path.join(out, "sfx_laser_tick.wav"), mix(sweep(880, 880, 0.08, 30, square), [0.4 * x for x in sweep(1760, 1760, 0.05, 50)]))

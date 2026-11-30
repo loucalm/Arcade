@@ -1431,6 +1431,17 @@ def apply_base_sheets(hero_id, res, src_dir):
         print(f"  {hero_id} base_{key} : {len([n for n in cfg['names'] if n])} images, échelle {sc:.3f}")
 
 
+def fix_ryo_jump_x(frames):
+    """Saut de Ryo, image 1 : la planche le dessine bras levés en V, jambes serrées, un « X » qui se voit à chaque saut
+    (retour du 30/11). On la remplace par le groupé de l'image 2, 3 px plus bas : il ramène les genoux en montant."""
+    tuck = frames.get("jump_2")
+    if tuck is None:
+        return
+    canvas = Image.new("RGBA", tuck.size, (0, 0, 0, 0))
+    canvas.alpha_composite(tuck.crop((0, 0, tuck.width, tuck.height - 3)), (0, 3))
+    frames["jump_1"] = canvas
+
+
 def align_vine(im):
     """Héros pendu à la liane : le poing (2 px sous le haut des mains levées) à VINE_GRIP_PX au-dessus du pivot, centré,
     sur une toile CW × VINE_CH dont le pivot est à VINE_PIVOT_PX du bas (les pieds pendent dessous)."""
@@ -1571,6 +1582,8 @@ def main():
     }
     for hid, frames in all_heroes.items():
         apply_gemini_overrides(hid, frames, args.src)
+        if hid == "ryo":
+            fix_ryo_jump_x(frames)
         for name in [n for n in frames if is_vine(n)]:
             frames[name] = align_vine(frames[name])
         frames.pop("_run_from_sheet", None)
@@ -1589,6 +1602,10 @@ def main():
         print(f"{hid}: {len(frames)} sprites")
     if args.anchors:
         save_anchors(all_heroes, args.anchors)
+        if os.path.abspath(args.out) == os.path.abspath(OUT):     # nœud du bandeau image par image, pour le jeu (knots.py)
+            import subprocess, sys
+            subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "knots.py"),
+                            "--anchors", args.anchors], check=True)
     if args.preview:
         make_contact_sheet(all_heroes, args.preview)
         print("preview:", args.preview)

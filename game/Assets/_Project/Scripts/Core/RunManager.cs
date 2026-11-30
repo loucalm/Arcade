@@ -26,6 +26,7 @@ namespace Kenta.Core
         public Transform PlayerTransform => player != null ? player.transform : null;
         [SerializeField] HeroAnimator heroAnimator;
         [SerializeField] BandanaTrail bandana;
+        SpeedFx speedFx;              // effet de vitesse de la course, créé à la première partie (aucun objet de scène)
         [SerializeField] BiomeBackdrop backdrop;
         [Tooltip("Racine du monde de jeu (niveau + joueur), masquée hors partie.")]
         [SerializeField] GameObject world;
@@ -418,8 +419,21 @@ namespace Kenta.Core
             if (bandana != null)
             {
                 bandana.Color = hero.accent;
+                if (heroAnimator != null) bandana.HeroSprite = heroAnimator.Target;   // le nœud du bandeau suit l'image affichée
                 // la traînée part du nœud du bandeau de ce héros (les héros v2 ont la tête plus haut que la marionnette)
                 if (hero.sprites != null && hero.sprites.bandanaAnchor != Vector2.zero) bandana.Anchor = hero.sprites.bandanaAnchor;
+            }
+            if (speedFx == null && heroAnimator != null && level.Theme != null)
+            {
+                var shader = Resources.Load<Shader>("SpriteSilhouette");   // dans Resources : inclus dans le build Web
+                var silhouette = shader != null ? new Material(shader) { name = "SpriteSilhouette" } : null;
+                speedFx = SpeedFx.Create(heroAnimator, player, level.Theme.pixel, silhouette);
+                if (speedFx != null) speedFx.transform.SetParent(player.transform.parent, false);   // masqué avec le monde
+            }
+            if (speedFx != null)
+            {
+                speedFx.Accent = hero.accent;
+                speedFx.Clear();
             }
             if (ActionSfx.Instance != null) ActionSfx.Instance.HeroHit = hero.hitSound;
         }
@@ -441,6 +455,7 @@ namespace Kenta.Core
         public void StopRun(bool hideWorld, bool stopMusic = true)
         {
             StopAllCoroutines();
+            ScreenSlash.Stop();
             IsRunning = false;
             ScreenGlitch.Instance?.ResetAll();
             ScreenGlitch.Instance?.SetCorruptionTracks(null, null);
@@ -684,7 +699,7 @@ namespace Kenta.Core
 
         /// <summary>
         /// Chaque surprise s'annonce une mesure avant (audit du 25/11, D2) : la première de chaque série seulement
-        /// (portail de gravité, passage à l'arrière-plan, écrans dédoublés ou retournés, lianes).
+        /// (portail de gravité, passage à l'arrière-plan, lianes, accélération).
         /// </summary>
         void BuildWarnings()
         {
@@ -695,7 +710,7 @@ namespace Kenta.Core
             float bpm = song != null && song.bpm > 0f ? song.bpm : Chart.bpm > 0f ? Chart.bpm : 120f;
             // Au moins 1 mesure ET au moins 1,6 s d'anticipation (à 240-280 BPM, 4 beats ne font que 0,85-1,0 s)
             double leadBeats = Math.Max(perBar, Math.Ceiling(1.6 * bpm / 60.0));
-            double lastBack = -99, lastVine = -99, lastInvert = -99;
+            double lastBack = -99, lastVine = -99;
             float curSpeed = 1f;
             foreach (var e in Chart.events)
             {
@@ -711,22 +726,8 @@ namespace Kenta.Core
                         if (e.beat - lastVine > 8) text = "LIANES : SAUTE POUR LÂCHER";
                         lastVine = e.beat;
                         break;
-                    case "screen_split":
-                        if (e.@params != null && e.@params.copies > 1) text = "L'ÉCRAN SE DÉDOUBLE !";
-                        break;
-                    case "screen_flip":
-                        string mode = e.@params != null ? e.@params.variant : null;
-                        if (mode == "mirror") text = "◄ L'ÉCRAN EN MIROIR";
-                        else if (mode == "up") text = "▼ L'ÉCRAN SE RETOURNE";
-                        else if (mode == "both") text = "L'ÉCRAN FAIT DEMI-TOUR !";
-                        break;
-                    case "fx_invert":
-                        if (e.@params != null && e.@params.variant != "off" && e.beat - lastInvert > 32)
-                        {
-                            text = "MONDE EN NÉGATIF !";
-                            lastInvert = e.beat;
-                        }
-                        break;
+                    // effets d'écran (dédoublé, miroir, retourné, négatif) : plus annoncés (retour du 30/11 : on ne lit
+                    // pas l'annonce, l'effet se voit tout seul) ; seules les mécaniques qui changent le jeu le sont
                     case "speed_change":
                         float s = e.@params != null && e.@params.intensity > 0f ? e.@params.intensity : 1f;
                         if (e.beat > 0f && s > curSpeed * 1.2f) text = "►► ACCÉLÉRATION !";

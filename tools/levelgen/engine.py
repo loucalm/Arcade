@@ -402,10 +402,10 @@ def simulate(events, fps=60, track=None, late=0.0, stop=None, start=0.0):
     inv, plane = False, 0
     fi = 0
     vine = None
+    hold = None                              # cuirassé écrasé : (cuirassé, temps du contact, hauteur au contact)
     vine_grab = -99.0                        # temps où l'on a attrapé la liane en cours
     last_press = -99
     last_orb = -99.0                         # temps de la dernière note prise : un appui ne sert qu'à une note
-    pending = None               # cuirassé écrasé : en attente de l'appui du grand rebond
 
     def arrival(arrive, x_land):
         """Miroir de PlayerController.ArrivalTarget : (pieds visés, temps de contact)."""
@@ -488,13 +488,6 @@ def simulate(events, fps=60, track=None, late=0.0, stop=None, start=0.0):
         coyote = not grounded and vy <= 0 and beat - last_ground <= 0.12 / sc
         if beat - jump_buf <= EFF_JUMP_BUF and (grounded or coyote):
             vy, grounded, jump_buf = jump_v, False, -99
-        # cuirassé écrasé : l'appui (en avance ou juste après) donne le grand rebond
-        if pending is not None:
-            if last_press >= pending[2] - EFF_PRESS_WIN:
-                vy, grounded, jump_buf = launch(pending[2] + pending[6], beat, x, y, grav), False, -99
-                pending = None
-            elif beat > pending[2] + EFF_PRESS_WIN:
-                pending = None
         # notes de saut : en l'air près d'une note, l'appui relance le saut
         if not inv:
             for o in w.orbs:
@@ -546,6 +539,14 @@ def simulate(events, fps=60, track=None, late=0.0, stop=None, start=0.0):
                 y = arc_y
                 vy = (target - y + 0.5 * grav * ta * ta) / ta
                 jump_buf, vine = -99, None
+        # cuirassé écrasé (30/11) : le héros s'enfonce sur le ressort jusqu'au temps du cuirassé, puis le grand rebond
+        # part, un seul ; l'appui ne fait plus que noter le timing (PlayerController.Stomp)
+        if hold is not None:
+            hen, hb0, hy0 = hold
+            u = min(1.0, (beat - hb0) / max(1e-6, hen[2] - hb0))
+            y, vy, grounded, swinging = hy0 + (hen[1] + 0.9 - hy0) * u, 0.0, False, True
+            if beat >= hen[2]:
+                vy, swinging, jump_buf, hold = launch(hen[2] + hen[6], beat, x, y, grav), False, -99, None
         frame_start_y = y
         if not grounded and not swinging:
             yp = y
@@ -611,13 +612,15 @@ def simulate(events, fps=60, track=None, late=0.0, stop=None, start=0.0):
             r = (cx - 0.4, ey, cx + 0.4, ey + 0.9)
             if stomp and not inv and vy <= 0 and frame_start_y >= ey + 0.9 - 0.45 and y <= ey + 0.9 + 0.8 \
                     and abs(x - cx) <= 1.15:
-                # écrasé : petit rebond d'un demi-temps ; l'appui déjà fait donne tout de suite le grand rebond
+                # écrasé : il s'enfonce sur le ressort jusqu'au temps du cuirassé (hold), puis un seul grand rebond, appui
+                # ou pas (30/11 : un petit rebond, puis le grand à l'appui, se lisaient comme deux « bumps »)
                 en[3] = False
                 y = max(y, ey + 0.9)
-                vy, grounded = 0.5 * grav * 0.5 * SPB, False
-                pending = en
-                if last_press >= eb - EFF_PRESS_WIN:
-                    vy, jump_buf, pending = launch(eb + sair, beat, x, y, grav), -99, None
+                vy, grounded, jump_buf = 0.0, False, -99
+                if beat >= eb:
+                    vy = launch(eb + sair, beat, x, y, grav)
+                else:
+                    hold = (en, beat, y)
                 wy = y
                 body = body_at(wy)
                 continue
@@ -888,7 +891,7 @@ def harmonize(events, song):
         in_run = prev is not None and e["beat"] - prev_beat <= 1.0
         vol = note_gain(loud, e["beat"])
         if dense and in_run and (e["beat"] - prev_beat) * SPB < DENSE_GAP and prev in note_costs(data, e["beat"], center, lo, hi):
-            note, vol = prev, round(vol * 0.55, 2)                   # rafale : même note, plus bas (pas de bouillie)
+            note, vol = prev, round(vol * getattr(FICHE, "dense_gain", 0.55), 2)   # rafale : même note, plus bas (pas de bouillie)
         else:
             costs = note_costs(data, e["beat"], center, lo, hi, prev if in_run else None)
             note = min(costs, key=lambda m: (costs[m], m))

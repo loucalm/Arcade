@@ -361,6 +361,9 @@ FICHE = Fiche(
     analysis="n8_cite_analysis.json",
     build=build,
     zoom=640, zoom_wide=640,                    # à 12,8 u/s après le drop, la vue large fixe s'impose
+    sfx="chip",                              # comme le Grand Orage (retour du 30/11 : la kalimba en rafales faisait de la bouillie)
+    dense=True,                              # rafales : la note reprend doucement la précédente
+    dense_gain=0.35,
     scale=(0, 2, 4, 7, 9),                      # do majeur pentatonique (contraste joyeux avec le chaos !)
     mechanics=ALL - {"laser"},
     margin_ms=65.0,

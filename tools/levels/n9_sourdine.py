@@ -365,6 +365,7 @@ FICHE = Fiche(
     sfx="chip",                              # niveau rapide : son court (la kalimba se chevauchait en bouillie)
     coin_shift=-7,                           # registre plus bas : les aigus ressortaient
     dense=True,                              # rafales : une note sur deux reprend doucement la précédente
+    dense_gain=0.35,                         # 46 % de rafales à 280 BPM : la reprise plus discrète (retour du 30/11)
     scale=(6, 9, 11, 1, 4),                             # fa# mineur pentatonique (tonique estimée : fa#)
     mechanics=ALL,
     margin_ms=45.0,                                     # à 280 BPM, ~50 ms est le plus qu'une action peut laisser (mesuré)
