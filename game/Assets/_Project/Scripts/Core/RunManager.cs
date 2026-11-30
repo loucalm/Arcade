@@ -26,6 +26,7 @@ namespace Kenta.Core
         public Transform PlayerTransform => player != null ? player.transform : null;
         [SerializeField] HeroAnimator heroAnimator;
         [SerializeField] BandanaTrail bandana;
+        SpeedFx speedFx;              // effet de vitesse de la course, créé à la première partie (aucun objet de scène)
         [SerializeField] BiomeBackdrop backdrop;
         [Tooltip("Racine du monde de jeu (niveau + joueur), masquée hors partie.")]
         [SerializeField] GameObject world;
@@ -419,6 +420,18 @@ namespace Kenta.Core
                 bandana.Color = hero.accent;
                 // la traînée part du nœud du bandeau de ce héros (les héros v2 ont la tête plus haut que la marionnette)
                 if (hero.sprites != null && hero.sprites.bandanaAnchor != Vector2.zero) bandana.Anchor = hero.sprites.bandanaAnchor;
+            }
+            if (speedFx == null && heroAnimator != null && level.Theme != null)
+            {
+                var shader = Resources.Load<Shader>("SpriteSilhouette");   // dans Resources : inclus dans le build Web
+                var silhouette = shader != null ? new Material(shader) { name = "SpriteSilhouette" } : null;
+                speedFx = SpeedFx.Create(heroAnimator, player, level.Theme.pixel, silhouette);
+                if (speedFx != null) speedFx.transform.SetParent(player.transform.parent, false);   // masqué avec le monde
+            }
+            if (speedFx != null)
+            {
+                speedFx.Accent = hero.accent;
+                speedFx.Clear();
             }
             if (ActionSfx.Instance != null) ActionSfx.Instance.HeroHit = hero.hitSound;
         }
