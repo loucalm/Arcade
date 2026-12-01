@@ -347,7 +347,7 @@ namespace Kenta.Level
                         // pièce à une hauteur absolue (arcs des tremplins, chutes)
                         float x = BeatToX(e.beat);
                         float ly = p.height;
-                        var o = new LevelObject { kind = LevelObjectKind.Lum, beat = e.beat, sequenceIndex = e.lane, hasNote = p.hasNote, note = p.note, noteGain = p.vol, plane = PlaneOf(e), bounds = new Rect(x - 0.3f, ly - 0.3f, 0.6f, 0.6f) };
+                        var o = new LevelObject { kind = LevelObjectKind.Lum, beat = e.beat, sequenceIndex = e.lane, hasNote = p.hasNote, note = p.note, noteGain = p.vol, link = p.link, chainLen = p.chainLen, chordA = p.chordA, chordB = p.chordB, plane = PlaneOf(e), bounds = new Rect(x - 0.3f, ly - 0.3f, 0.6f, 0.6f) };
                         o.view = MakeLum(new Vector2(x, ly));
                         if (o.plane == 1)
                         {

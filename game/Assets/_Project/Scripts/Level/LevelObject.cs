@@ -30,6 +30,8 @@ namespace Kenta.Level
         public int note;
         /// <summary>Volume de la note (0…1, celui du morceau à ce temps) ; 0 = plein.</summary>
         public float noteGain;
+        /// <summary>Pièce : rang dans sa suite (1…), longueur de la suite, accord final (si chainLen ≥ 3 et dernière).</summary>
+        public int link, chainLen, chordA, chordB;
         /// <summary>Plan : 0 = premier plan, 1 = arrière-plan (on n'y touche que ce qui est sur le même plan que le héros).</summary>
         public int plane;
         /// <summary>Tremplin : plan où il envoie (−1 = le même).</summary>

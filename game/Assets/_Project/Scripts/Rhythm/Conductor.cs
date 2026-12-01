@@ -77,6 +77,7 @@ namespace Kenta.Rhythm
             Song = song;
             source.clip = clip;
             source.loop = loop;
+            source.pitch = 1f;                     // la fin du niveau 9 ralentit la musique (SetPitch)
             clipLength = 0;
             source.Play();
             IsPlaying = true;
@@ -118,6 +119,10 @@ namespace Kenta.Rhythm
         }
 
         public void SetVolume(float volume) => source.volume = volume;
+
+        /// <summary>Vitesse de lecture (1 = normale) : la musique qui ralentit et s'éteint à la fin du niveau 9
+        /// (FX/ScreenSlash). Remise à 1 par Play.</summary>
+        public void SetPitch(float pitch) => source.pitch = Mathf.Max(0.05f, pitch);
 
         /// <summary>
         /// Source arrêtée (hors boucle) : le morceau est fini si le temps lissé a atteint la fin du clip, ou si la

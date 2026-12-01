@@ -34,24 +34,44 @@ def test_every_enemy_plays_one_of_the_smoothest_notes():
         center = engine.register_center(engine.load_analysis())
         enemies = [e for e in chart["events"] if e["type"] == "enemy"]
         assert enemies, name
-        for e in enemies:
+        runs = getattr(fiche, "enemy_runs", False)
+        prev_b = None
+        for e in sorted(enemies, key=lambda e: e["beat"]):
             p = e.get("params") or {}
             assert p.get("hasNote") is True, (name, e["beat"])
             midi = engine.LUM_BASE_MIDI + p["note"]
-            assert midi in engine.note_costs(data, e["beat"], center, center - 6, center + 5, shift=-12), (name, e["beat"])
+            if runs and prev_b is not None and e["beat"] - prev_b <= 1.0:
+                # Fiche.enemy_runs (la Cité, ADR-054) : une suite d'ennemis monte dans l'accord qui sonne
+                assert center - 6 <= midi <= center + 5 and midi % 12 in engine.chord_at(data["chroma"], e["beat"]), (name, e["beat"])
+            else:
+                assert midi in engine.note_costs(data, e["beat"], center, center - 6, center + 5, shift=-12), (name, e["beat"])
+            prev_b = e["beat"]
 
 
-def test_coin_runs_move_by_small_steps_and_follow_the_song_volume():
-    """Une suite de pièces (moins d'un temps entre deux) avance par petits pas dans l'accord, comme un arpège joué
-    (en moyenne moins de 4 demi-tons, jamais plus d'une octave) ; chaque pièce et chaque ennemi porte le volume du
-    morceau à son temps (0,35 à 1 ; 0,2 au plus bas dans une rafale d'un niveau rapide)."""
+def test_coin_runs_climb_the_chord_and_follow_the_song_volume():
+    """Une suite de pièces (moins d'un temps entre deux) monte dans l'accord (ADR-054) : chaque pièce un cran plus haut
+    (au plus une octave), sauf la reprise d'une rafale et le retour en bas de l'arpège ; elles sont numérotées (`link`,
+    `chainLen`) et la dernière d'une suite d'au moins 3 porte l'accord final, sous sa note. Chaque pièce et chaque
+    ennemi porte le volume du morceau à son temps (0,35 à 1 ; 0,2 au plus bas dans une rafale d'un niveau rapide)."""
     for name, fiche, chart in charts():
         coins = sorted((e for e in chart["events"] if e["type"] == "lum_at" and (e.get("params") or {}).get("hasNote")),
                        key=lambda e: e["beat"])
-        steps = [abs(b["params"]["note"] - a["params"]["note"]) for a, b in zip(coins, coins[1:])
-                 if b["beat"] - a["beat"] <= 1.0]
-        assert not steps or sum(steps) / len(steps) < 4.0, (name, sum(steps) / len(steps))
-        assert max(steps or [0]) <= 12, name
+        ups = steps = 0
+        for a, b in zip(coins, coins[1:]):
+            pa, pb = a["params"], b["params"]
+            if pb.get("link", 1) <= 1:
+                continue
+            assert pb["link"] == pa["link"] + 1 and pb["chainLen"] == pa["chainLen"], (name, b["beat"])
+            d = pb["note"] - pa["note"]
+            assert d <= 12, (name, b["beat"], d)
+            if d != 0:
+                steps += 1
+                ups += d > 0
+        assert steps == 0 or ups / steps >= 0.65, (name, ups, steps)          # mesuré : 69 % à 100 %
+        for e in coins:
+            p = e["params"]
+            if p.get("chainLen", 0) >= 3 and p["link"] == p["chainLen"]:
+                assert p["chordA"] < p["note"] and p["chordB"] < p["note"], (name, e["beat"])
         for e in chart["events"]:
             p = e.get("params") or {}
             if p.get("hasNote") and e["type"] in ("lum_at", "enemy"):

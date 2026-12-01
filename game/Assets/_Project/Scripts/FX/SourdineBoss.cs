@@ -533,7 +533,7 @@ namespace Kenta.FX
             }
             FxPool.Instance?.Burst(slainPos, Color.white, 40, 9f, 0.22f, 0.7f, 8f, 0.4f);
             FxPool.Instance?.Burst(slainPos, Color.black, 30, 7f, 0.25f, 0.8f, 10f, 0.2f);
-            ScreenSlash.Play();                                             // et tout l'écran est tranché en deux (30/11)
+            Kenta.Core.RunManager.Instance?.StartFinale(slainPos);          // et tout l'écran est tranché, par la même coupe (01/12)
         }
 
         /// <summary>Les deux moitiés s'écartent le long de la coupe (le haut monte vers la droite, le bas tombe), clignotent

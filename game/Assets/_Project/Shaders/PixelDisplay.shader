@@ -62,6 +62,11 @@ Shader "Kenta/PixelDisplay"
             float _KentaGray;
             float4 _KentaSeed;
             float4 _KentaHero;
+            // Le monde vit avec la musique (30/11, FX/WorldPulse), monde seulement (_Glitchable) :
+            // _KentaBeat : x = lumière qui monte sur le temps puis retombe (0..~0,15), y = couleurs plus saturées (0..~0,7) ;
+            // _KentaWave : onde de choc d'un drop, x, y = son centre (texels du calque), z = son rayon (texels), w = force 0..1.
+            float4 _KentaBeat;
+            float4 _KentaWave;
 
             float Hash(float2 p) { return frac(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453); }
 
@@ -172,10 +177,28 @@ Shader "Kenta/PixelDisplay"
             {
                 float k = _KentaCorrupt * _Glitchable;
                 fixed4 c;
+                float ring = 0.0;
+                float wave = _KentaWave.w * _Glitchable;
                 // un vrai if (un ?: de HLSL calcule les deux côtés) : sans corruption, une seule lecture de texture
                 UNITY_BRANCH
                 if (k > 0.001) c = Corrupt(i.uv, k);
+                else if (wave > 0.001)
+                {
+                    // onde de choc : sur l'anneau, l'image est repoussée vers l'extérieur de quelques texels entiers
+                    float2 size = _MainTex_TexelSize.zw;
+                    float2 px = floor(i.uv * size);
+                    float2 d = px - _KentaWave.xy;
+                    float dist = length(d);
+                    ring = saturate(1.0 - abs(dist - _KentaWave.z) / 7.0) * wave;
+                    float2 push = dist > 0.5 ? floor(d / dist * ring * 4.0 + 0.5) : float2(0, 0);
+                    c = Texel(px - push);
+                }
                 else c = Gray(tex2Dlod(_MainTex, float4(i.uv, 0, 0)));   // les calques n'ont pas de mipmaps
+                // pulsation : couleurs plus vives, lumière qui monte (en restant prémultipliée : jamais au-delà de l'alpha)
+                float sat = _KentaBeat.y * _Glitchable, lift = _KentaBeat.x * _Glitchable;
+                float lum = dot(c.rgb, float3(0.299, 0.587, 0.114));
+                c.rgb = lerp(lum.xxx, c.rgb, 1.0 + sat);
+                c.rgb = min(c.a.xxx, max(0.0, c.rgb * (1.0 + lift) + ring * 0.22 * c.a));
                 c *= i.color;
                 c.rgb = lerp(c.rgb, c.a - c.rgb, _Invert);       // négatif d'une couleur prémultipliée
                 #ifdef UNITY_UI_CLIP_RECT

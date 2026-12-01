@@ -136,6 +136,9 @@ namespace Kenta.Core
         public event Action<Judgement, Vector2> OnJudged;
         public event Action OnRunStarted;
         public event Action OnStatsChanged;
+        /// <summary>Le multiplicateur vient de monter (nouvelle valeur).</summary>
+        public event Action<int> OnMultiplierUp;
+        int lastLumNote;              // note de la dernière pièce : l'arpège du multiplicateur part d'elle (dans le ton)
         /// <summary>(section, parfaite, bonus)</summary>
         public event Action<ChartSection, bool, int> OnSectionChanged;
         public event Action OnDamaged;
@@ -171,6 +174,7 @@ namespace Kenta.Core
             if (Instance != null && Instance != this) { Destroy(gameObject); return; }
             Instance = this;
             if (GetComponent<BreakFx>() == null) gameObject.AddComponent<BreakFx>();   // casse des ennemis (pool créé une fois)
+            if (GetComponent<WorldPulse>() == null) gameObject.AddComponent<WorldPulse>();   // le monde pulse sur le temps (30/11)
         }
 
         void Start()
@@ -222,7 +226,7 @@ namespace Kenta.Core
             song = songData;
             IsDemo = demo;
             Chart = ChartData.Parse(chart);
-            if (ActionSfx.Instance != null) ActionSfx.Instance.Chip = Chart.sfx == "chip";   // timbre accordé au morceau
+            ActionSfx.Instance?.SetTimbre(Chart.sfx);                  // timbre accordé au morceau : chip, guitar, soft
             double songEndBeat = song.clip != null ? (song.clip.length - song.offsetSeconds) * song.bpm / 60.0 : 0;
             level.Build(Chart, song.bpm, biome, songEndBeat);
             Kenta.FX.SourdineBoss.Setup(level, level.transform.parent);   // le boss du niveau 9 (rien ailleurs)
@@ -278,7 +282,7 @@ namespace Kenta.Core
         /// <summary>Score, combo, pièces, jugements, section et curseurs remis à zéro : départ de la partie ou d'un nouvel essai.</summary>
         void ResetAttemptStats()
         {
-            Score = Combo = Lums = 0;
+            Score = Combo = Lums = coinChain = 0;
             judgeStats = default;
             Completed = false;
             SectionIndex = 0;
@@ -505,12 +509,34 @@ namespace Kenta.Core
 
         // ---------- Appelé par le PlayerController ----------
 
+        int coinChain;                // pièces de la suite en cours prises sans raté
+
+        /// <summary>Suite de pièces : `link` = rang de la pièce prise (1 = première). Rend le nombre de pièces prises sans raté
+        /// dans sa suite (0 si on en a raté une : une pièce de rang 3 prise après la 1 ne compte pas).</summary>
+        public static int CoinChainStep(int current, int link)
+        {
+            if (link <= 0) return 0;
+            if (link == 1) return 1;
+            return current == link - 1 ? link : 0;
+        }
+
         public void OnLumCollected(LevelObject lum)
         {
             Lums++;                            // les pièces rapportent des points, mais seul le timing des actions fait le combo
             AddPoints(lumPoints * Multiplier);
             if (lum.hasNote) ActionSfx.Instance?.LumNote(lum.note, lum.beat, lum.noteGain);   // sur le temps de la pièce
+            if (lum.hasNote) lastLumNote = lum.note;
             else ActionSfx.Instance?.Lum(lum.sequenceIndex);
+            // suite de pièces (30/11) : chaque pièce monte d'un cran dans l'accord (chart) ; toutes prises, la dernière
+            // sonne l'accord final, avec une gerbe dorée plus grande
+            coinChain = CoinChainStep(coinChain, lum.link);
+            bool chainDone = lum.chainLen >= 3 && lum.link == lum.chainLen && coinChain == lum.chainLen && lum.hasNote;
+            if (chainDone)
+            {
+                ActionSfx.Instance?.LumChord(lum.chordA, lum.chordB, lum.beat, lum.noteGain);
+                FxPool.Instance?.Burst(lum.bounds.center, new Color(1f, 0.92f, 0.45f), 22, 7f, 0.16f, 0.5f, 2f, 0.4f);
+                CameraRig.Instance?.Punch(0.12f);
+            }
             FxPool.Instance?.Burst(lum.bounds.center, new Color(1f, 0.82f, 0.23f), 8, 4f, 0.14f, 0.35f, 0f, 0f);
             if (lum.view != null)
             {
@@ -602,10 +628,26 @@ namespace Kenta.Core
             double offset = (actionBeat - o.beat) * Conductor.Instance.SecondsPerBeat;
             var j = TimingJudge.Judge(offset);
             if (!ApplyJudgement(ref judgeStats, o, j)) return;
+            int before = Multiplier;
             if (j == Judgement.Meh) Combo = 0;
             else Combo++;
             AddPoints(Mathf.RoundToInt(basePoints * TimingJudge.Factor(j) * Multiplier));
             OnJudged?.Invoke(j, new Vector2(player.transform.position.x, player.transform.position.y + 1.4f));
+            if (Multiplier > before) MultiplierUp(actionBeat);
+        }
+
+        /// <summary>Le multiplicateur monte d'un cran (30/11 : « ×4 → ×5 se remarque à peine ») : petit arpège montant sur la
+        /// note de la dernière pièce (consonant : fondamentale, quinte, octave), le bandeau flashe, gerbe dorée autour du
+        /// héros, petit coup de caméra ; le HUD fait rebondir le ×N plus fort (OnMultiplierUp).</summary>
+        void MultiplierUp(double beat)
+        {
+            int m = Multiplier;
+            ActionSfx.Instance?.MultiplierUp(lastLumNote, m, beat);
+            if (bandana != null) bandana.Flash();
+            var p = (Vector2)player.transform.position + new Vector2(0f, 0.6f);
+            FxPool.Instance?.Burst(p, new Color(1f, 0.85f, 0.3f), 10 + 2 * m, 6f, 0.14f, 0.45f, 1f, 0.5f);
+            CameraRig.Instance?.Punch(0.15f);
+            OnMultiplierUp?.Invoke(m);
         }
 
         /// <summary>Compte un jugement ; faux si l'objet était déjà jugé (jamais deux fois).</summary>
@@ -681,6 +723,7 @@ namespace Kenta.Core
                 CameraRig.Instance?.Flash(biomeNow.flash, 1f);
                 CameraRig.Instance?.Shake(0.35f, 0.45f);
                 FxPool.Instance?.Burst(new Vector2(level.BeatToX(Chart.sections[index].startBeat), 1.2f), biomeNow.spark, 24, 7f, 0.2f, 0.6f, 8f, 0.5f);
+                WorldPulse.Instance?.Drop();
             }
 
             OnSectionChanged?.Invoke(Chart.sections[index], perfect, bonus);
@@ -762,9 +805,11 @@ namespace Kenta.Core
                     rig.SetShot(e.@params.zoom, e.@params.frameX, e.@params.frameY);
                     break;
                 case "section_change":
-                    // accent sur le premier temps de la section, sans flash plein écran (il masquait les obstacles)
+                    // accent sur le premier temps de la section, sans flash plein écran (il masquait les obstacles) ;
+                    // un drop (intensité ≥ 1) : onde de choc et couleurs saturées (FX/WorldPulse, 30/11)
                     rig.Shake(0.12f * intensity, 0.2f);
                     rig.Punch(0.35f * intensity);
+                    if (intensity >= 1f) WorldPulse.Instance?.Drop();
                     break;
                 case "screen_split":
                     // l'image se dédouble (2, 5 ou 9 copies plus petites) jusqu'au prochain screen_split
@@ -824,6 +869,23 @@ namespace Kenta.Core
         void HandleSongEnd()
         {
             if (!IsRunning) return;
+            Complete();
+        }
+
+        /// <summary>
+        /// Fin du niveau 9 (01/12 : « on coupe l'écran et ça joue encore ») : au coup final sur la Sourdine, la partie
+        /// s'arrête net et l'écran est tranché (FX/ScreenSlash : éclair, coupe au ralenti, musique qui ralentit et
+        /// s'éteint, « VICTOIRE ! ») ; le niveau est gagné à la fin de la séquence. La démo de l'accueil continue.
+        /// </summary>
+        public void StartFinale(Vector2 cutWorld)
+        {
+            if (!IsRunning || IsDemo) return;
+            IsRunning = false;                     // plus rien ne bouge en jeu : la fin du morceau ne compte plus
+            ScreenSlash.PlayFinale(() => Complete(), cutWorld);   // la coupe de l'écran passe par celle du boss
+        }
+
+        void Complete()
+        {
             Completed = true;
             if (!IsDemo) AddPoints(completionBonus + Lives * lifeBonus);
             if (LevelScores.CheckSecretUnlock(Level, true, Difficulty, IsDemo, Autoplay) && LevelScores.Online && GameFlow.Instance != null)

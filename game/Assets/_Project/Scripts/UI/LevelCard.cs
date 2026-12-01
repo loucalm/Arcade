@@ -154,6 +154,9 @@ namespace Kenta.UI
             for (int i = 0; i < stars.Length; i++) stars[i].color = i < n ? starLit : StarOff;
         }
 
+        /// <summary>Validation : le cadre clignote en blanc (après Show, qui remet sa couleur).</summary>
+        public void FlashFrame() { if (frame != null) frame.color = Color.white; }
+
         public void Place(RectInt r)
         {
             if (r.Equals(placed)) return;
