@@ -125,6 +125,8 @@ namespace Kenta.FX
 
         /// <summary>Petit coup vers le haut (en pixels).</summary>
         public void Punch(float amount) => bump = Mathf.Max(bump, amount);
+        /// <summary>« Respiration » de la caméra (FX/WorldPulse, refrains) : décalage vertical en unités, continu, au sous-pixel.</summary>
+        public float Breath { get; set; }
 
         public void Flash(Color color, float intensity = 1f) => ScreenFx.Instance?.Flash(color, intensity);
 
@@ -182,7 +184,7 @@ namespace Kenta.FX
                 if (camY > maxY) { camY = maxY; camYVelocity = Mathf.Min(0f, camYVelocity); }
             }
             bump = Mathf.MoveTowards(bump, 0f, dt * 3f);
-            ExactPosition = new Vector2(freeX, camY + bump * 4f / PixelScreen.Ppu);
+            ExactPosition = new Vector2(freeX, camY + bump * 4f / PixelScreen.Ppu + Breath);
 
             var (sx, fx) = PixelMath.Split(ExactPosition.x, PixelScreen.Ppu);
             var (sy, fy) = PixelMath.Split(ExactPosition.y, PixelScreen.Ppu);

@@ -36,24 +36,24 @@ namespace Kenta.EditorTests
         // --- bandeau (BandanaTrail.TrailLength) : visible dès ×1
 
         [Test]
-        public void Bandana_IsVisibleFromX1()
+        public void Bandana_OnlyFromX4()
         {
-            Assert.AreEqual(18, BandanaTrail.TrailLength(1, 4, 64));   // px de chemin derrière le nœud
-            Assert.AreEqual(18, BandanaTrail.TrailLength(0, 4, 64));
+            Assert.AreEqual(0, BandanaTrail.TrailLength(1, 4, 48));    // sous ×4 : le bandeau dessiné suffit (01/12)
+            Assert.AreEqual(0, BandanaTrail.TrailLength(3, 4, 48));
+            Assert.AreEqual(12, BandanaTrail.TrailLength(4, 4, 48));   // px de chemin derrière le nœud
         }
 
         [Test]
         public void Bandana_GrowsWithCombo_WithoutJump()
         {
             int previous = 0;
-            for (int m = 1; m <= 8; m++)
+            for (int m = 4; m <= 8; m++)
             {
-                int length = BandanaTrail.TrailLength(m, 4, 64);
+                int length = BandanaTrail.TrailLength(m, 4, 48);
                 Assert.Greater(length, previous, $"×{m}");
                 previous = length;
             }
-            Assert.AreEqual(28, BandanaTrail.TrailLength(4, 4, 64));
-            Assert.AreEqual(64, BandanaTrail.TrailLength(8, 4, 64));
+            Assert.AreEqual(48, BandanaTrail.TrailLength(8, 4, 48));
         }
 
         [Test]

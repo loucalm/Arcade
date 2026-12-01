@@ -6,7 +6,10 @@ using UnityEngine;
 namespace Kenta.UI
 {
     /// <summary>
-    /// Partie perdue (docs/da-kenta.md § 8.5) : « GAME OVER » tombe sur le temps fort suivant, puis la note (S+ … D) et le panneau : score, pièces, PARFAIT / BIEN / BOF, monde.
+    /// Fin de partie (docs/da-kenta.md § 8.5) : « GAME OVER » (ou « BRAVO ! ») tombe, puis le panneau : score, pièces,
+    /// PARFAIT / BIEN / BOF, monde. Juice (30/11) : le score défile chiffre par chiffre avec un tic qui monte, puis la
+    /// note (S+ … D) tombe d'en haut et secoue l'écran à l'impact ; en victoire, des feux d'artifice d'autant plus
+    /// nombreux que la note est bonne (`FireworksFor`).
     /// </summary>
     public class GameOverScreen : MonoBehaviour
     {
@@ -26,7 +29,6 @@ namespace Kenta.UI
 
         [Header("Victoire : feu d'artifice dans le monde")]
         [SerializeField] float fireworkInterval = 0.4f;
-        [SerializeField] int fireworkCount = 12;
 
         static readonly Color Gold = new(1f, 0.82f, 0.23f);
         static readonly Color[] FireworkColors =
@@ -35,9 +37,24 @@ namespace Kenta.UI
         };
         static readonly int[] FireworkNotes = { -12, -9, -7, -5, -2, 0, 3, 5, 7, 10, 12, 15 };   // la mineur pentatonique, qui monte
 
-        float t, nextFirework;
-        int fireworks;
-        bool victory;
+        const float CountTime = 0.8f, GradeFall = 0.22f, ImpactShake = 0.3f;
+
+        float t, nextFirework, landedAt = -1f, lastTick;
+        int fireworks, fireworkTarget, finalScore, shownScore = -1;
+        bool victory, gradeLanded;
+        string grade = "D";
+        Vector2 gradeBase, panelBase;
+        bool basesKnown;
+
+        /// <summary>Feux d'artifice d'une victoire selon la note : S+ 14, S 10, A 7, B 4, C 2, D 0.</summary>
+        public static int FireworksFor(string grade) => grade switch
+        {
+            "S+" => 14, "S" => 10, "A" => 7, "B" => 4, "C" => 2, _ => 0,
+        };
+
+        /// <summary>Score affiché pendant le défilement (`u` de 0 à 1) : part vite et ralentit, toujours un entier.</summary>
+        public static int CountUp(int score, float u) =>
+            Mathf.RoundToInt(score * (1f - Mathf.Pow(1f - Mathf.Clamp01(u), 3f)));
         Color titleDefault = Color.white;
         bool titleDefaultRead;
 
@@ -47,7 +64,17 @@ namespace Kenta.UI
             var run = RunManager.Instance;
             victory = run != null && run.Completed;
             fireworks = 0;
-            nextFirework = 0.15f;
+            nextFirework = 0f;
+            landedAt = -1f;
+            lastTick = 0f;
+            shownScore = -1;
+            gradeLanded = false;
+            if (!basesKnown && gradeText != null && panel != null)
+            {
+                gradeBase = ((RectTransform)gradeText.transform).anchoredPosition;
+                panelBase = ((RectTransform)panel.transform).anchoredPosition;
+                basesKnown = true;
+            }
             if (!titleDefaultRead) { titleDefault = titleText.Color; titleDefaultRead = true; }
             titleText.Color = victory ? Gold : titleDefault;
             if (victory)
@@ -65,7 +92,10 @@ namespace Kenta.UI
                 var j = run.JudgeStats;
                 if (judgeText != null) judgeText.Text = $"PARFAIT {j.perfect}  BIEN {j.good}  BOF {j.meh}";
                 if (gradeText != null) gradeText.Text = run.Grade;
+                grade = run.Grade;
+                finalScore = run.Score;
             }
+            fireworkTarget = victory ? FireworksFor(grade) : 0;
             title.gameObject.SetActive(false);
             panel.SetActive(false);
             if (gradeText != null) gradeText.gameObject.SetActive(false);
@@ -74,7 +104,7 @@ namespace Kenta.UI
         void Update()
         {
             t += Time.unscaledDeltaTime;
-            if (victory && fireworks < fireworkCount && t >= nextFirework) LaunchFirework();
+            if (gradeLanded && fireworks < fireworkTarget && t >= nextFirework) LaunchFirework();
             if (t >= dropDelay)
             {
                 title.gameObject.SetActive(true);
@@ -84,17 +114,63 @@ namespace Kenta.UI
             if (t >= panelDelay)
             {
                 panel.SetActive(true);
-                if (gradeText != null) gradeText.gameObject.SetActive(true);
+                // le score défile chiffre par chiffre, avec un tic qui monte (au plus 20 par seconde)
+                float u = (t - panelDelay) / CountTime;
+                int sc = CountUp(finalScore, u);
+                if (sc != shownScore)
+                {
+                    shownScore = sc;
+                    scoreText.Text = $"SCORE  {sc:D6}";
+                    if (u < 1f && t - lastTick >= 0.05f)
+                    {
+                        lastTick = t;
+                        ActionSfx.Instance?.UiMove(-1);
+                    }
+                }
+                // puis la note tombe d'en haut et frappe
+                float fall = t - (panelDelay + CountTime + 0.1f);
+                if (gradeText != null && fall >= 0f)
+                {
+                    gradeText.gameObject.SetActive(true);
+                    float k = Mathf.Clamp01(fall / GradeFall);
+                    var gr = (RectTransform)gradeText.transform;
+                    if (basesKnown) gr.anchoredPosition = gradeBase + new Vector2(0f, Mathf.Round(90f * (1f - k * k)));
+                    if (k >= 1f && !gradeLanded) GradeImpact();
+                }
             }
+            // secousse de l'interface à l'impact de la note
+            if (basesKnown && landedAt >= 0f)
+            {
+                float s = t - landedAt;
+                float amp = s < ImpactShake ? (1f - s / ImpactShake) * (grade == "S+" || grade == "S" ? 4f : 2f) : 0f;
+                var off = amp > 0f ? new Vector2(Mathf.Round(Random.Range(-amp, amp)), Mathf.Round(Random.Range(-amp, amp))) : Vector2.zero;
+                ((RectTransform)panel.transform).anchoredPosition = panelBase + off;
+                if (gradeText != null) ((RectTransform)gradeText.transform).anchoredPosition = gradeBase + off;
+            }
+        }
+
+        /// <summary>La note frappe : secousse, éclair à la couleur de la note, son ; les feux d'artifice partent.</summary>
+        void GradeImpact()
+        {
+            gradeLanded = true;
+            landedAt = t;
+            nextFirework = t + 0.1f;
+            bool top = grade == "S+" || grade == "S";
+            var rig = CameraRig.Instance;
+            rig?.Shake(top ? 0.5f : 0.25f, 0.35f);
+            rig?.Punch(top ? 0.8f : 0.4f);
+            rig?.Flash(top ? Gold : Color.white, top ? 0.4f : 0.2f);
+            ActionSfx.Instance?.Spring();
+            if (top) ActionSfx.Instance?.UiConfirm();
         }
 
         /// <summary>Une gerbe dans le haut de la vue (au-dessus du panneau), une note qui monte à chaque fois.</summary>
         void LaunchFirework()
         {
-            nextFirework = t + fireworkInterval;
+            nextFirework = t + Mathf.Min(fireworkInterval, 1.6f / Mathf.Max(1, fireworkTarget));   // tous partis en ~1,6 s
             var rig = CameraRig.Instance;
             var screen = PixelScreen.Instance;
-            if (rig == null || screen == null || FxPool.Instance == null) { fireworks = fireworkCount; return; }
+            if (rig == null || screen == null || FxPool.Instance == null) { fireworks = fireworkTarget; return; }
             Vector2 view = screen.ViewUnits;
             // positions réparties de gauche à droite en zigzag, dans le tiers haut de la vue
             float u = ((fireworks * 7) % 10 + 0.5f) / 10f;

@@ -74,6 +74,7 @@ namespace Kenta.UI
         static readonly Color CrownDim = new(1f, 1f, 1f, 0.45f);        // couronne or, estompée tant qu'on ne bat pas
 
         const float FadeIn = 0.15f, FadeOut = 0.3f, CoverFadeSpeed = 5f, HudFadeIn = 0.35f;
+        const float RiseBounceTime = 0.35f;
         const float BounceTime = 0.25f, CoinBounceTime = 0.15f, FlashTime = 0.5f, DeathMessageTime = 1.4f;
         const int TextY = -(HudLayout.Inset + HudLayout.ContentHeight / 2);              // centre du texte dans une plaque
         const int IconBottom = TextY - HudLayout.ContentHeight / 2;                      // bas d'une icône 9×9 (contour)
@@ -377,7 +378,7 @@ namespace Kenta.UI
             // le cadre de la plaque s'allume en or quand il monte
             multT += dt;
             multFlashT += dt;
-            Move(multiplierGroup, multX, TextY + HudLayout.Bounce(multT, BounceTime, 2));
+            Move(multiplierGroup, multX, TextY + HudLayout.Bounce(multT, RiseBounceTime, 4));   // il monte : 4 px (30/11)
             float mk = multFlashT / FlashTime;
             var mc = mk >= 1f ? Gold : Color.Lerp(multFlashColor, Gold, mk);
             multiplierNumber.Color = mc;

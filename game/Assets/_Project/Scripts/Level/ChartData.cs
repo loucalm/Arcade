@@ -22,6 +22,11 @@ namespace Kenta.Level
         /// <summary>lum_at : la pièce joue une note (demi-tons par rapport au son de pièce, un la).</summary>
         public bool hasNote;
         public int note;
+        /// <summary>lum_at : rang dans sa suite de pièces (1, 2, 3…) et longueur de la suite ; la dernière d'une suite d'au
+        /// moins 3 porte l'accord final (`chordA`, `chordB`, demi-tons comme `note`), joué si on les a toutes prises (30/11).</summary>
+        public int link;
+        public int chainLen;
+        public int chordA, chordB;
         /// <summary>lum_at, enemy : volume du son (0…1) qui suit celui du morceau à ce temps ; 0 = plein (ADR-051).</summary>
         public float vol;
         /// <summary>screen_split : nombre de copies de l'image (1, 2, 5 ou 9).</summary>

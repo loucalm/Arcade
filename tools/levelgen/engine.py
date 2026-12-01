@@ -871,6 +871,46 @@ def note_costs(data, beat, center, lo, hi, prev=None, shift=0):
     return costs
 
 
+CHAIN_MIN = 3                        # une suite de pièces d'au moins 3 se finit sur un accord (si on les prend toutes)
+
+
+def rising_note(data, beat, center, prev, lo):
+    """Pièce suivante d'une suite (retour du 30/11 : « chaque pièce d'une suite monte d'un cran dans l'accord ») : la
+    première note de l'accord qui sonne à son temps au-dessus de la précédente.
+    Arrivée à une octave au-dessus du registre, l'arpège repart d'en bas."""
+    chord = chord_at(data["chroma"], beat)
+    up = next(m for m in range(prev + 1, prev + 13) if m % 12 in chord)          # une note de l'accord : consonante
+    if up <= center + 14:
+        return up
+    return next(m for m in range(lo, lo + 12) if m % 12 in chord)
+
+
+def close_chain(chain, data):
+    """Numérote une suite de pièces (`link` : 1, 2, 3… ; `chainLen` sur chacune) et, si elle compte au moins CHAIN_MIN
+    pièces, donne à la dernière l'accord final (`chordA`, `chordB` : deux notes de l'accord sous la sienne, dans
+    l'octave) : le jeu le joue si on les a toutes prises (RunManager.OnLumCollected)."""
+    if not chain:
+        return
+    for i, (e, _) in enumerate(chain):
+        e["params"]["link"] = i + 1
+        e["params"]["chainLen"] = len(chain)
+    if len(chain) < CHAIN_MIN:
+        return
+    last_e, last = chain[-1]
+    chord = chord_at(data["chroma"], last_e["beat"])
+    below = []
+    for pc in chord:
+        if pc == last % 12:
+            continue
+        m = last - ((last - pc) % 12 or 12)                          # la plus haute note de cette classe sous la dernière
+        below.append(m)
+    below = sorted(below, reverse=True)[:2]
+    while len(below) < 2:
+        below.append(last - 12 if not below else below[-1] - 5)      # accord incomplet : l'octave, puis la quarte en dessous
+    last_e["params"]["chordA"] = below[0] - LUM_BASE_MIDI
+    last_e["params"]["chordB"] = below[1] - LUM_BASE_MIDI
+
+
 def harmonize(events, song):
     """Notes des pièces et des ennemis choisies sur ce qui sonne vraiment à leur temps (retours du 29/11 : « ça sonne
     archi faux », puis « encore des notes qui ressortent »). Pour chaque son, parmi les notes du registre (−6 à +9
@@ -885,21 +925,39 @@ def harmonize(events, song):
     center = register_center(song)
     lo, hi = center - 6, center + 9
     dense = getattr(FICHE, "dense", False)
+    enemy_runs = getattr(FICHE, "enemy_runs", False)
+    coins = sorted((e for e in events if e["type"] == "lum_at" and (e.get("params") or {}).get("hasNote")),
+                   key=lambda e: e["beat"])
+    run_len, start = {}, 0                                           # longueur de la suite de chaque pièce
+    for i in range(1, len(coins) + 1):
+        if i == len(coins) or coins[i]["beat"] - coins[i - 1]["beat"] > 1.0:
+            for k in range(start, i):
+                run_len[id(coins[k])] = i - start
+            start = i
     prev_beat, prev = None, None
-    for e in sorted((e for e in events if e["type"] == "lum_at" and (e.get("params") or {}).get("hasNote")),
-                    key=lambda e: e["beat"]):
+    chain = []                                                       # suite en cours : [(événement, note)]
+    for e in coins:
         in_run = prev is not None and e["beat"] - prev_beat <= 1.0
+        if not in_run:
+            close_chain(chain, data)
+            chain = []
         vol = note_gain(loud, e["beat"])
         if dense and in_run and (e["beat"] - prev_beat) * SPB < DENSE_GAP and prev in note_costs(data, e["beat"], center, lo, hi):
             note, vol = prev, round(vol * getattr(FICHE, "dense_gain", 0.55), 2)   # rafale : même note, plus bas (pas de bouillie)
+        elif in_run:
+            note = rising_note(data, e["beat"], center, prev, lo)    # suite : un cran plus haut dans l'accord (30/11)
         else:
-            costs = note_costs(data, e["beat"], center, lo, hi, prev if in_run else None)
+            # une suite qui va monter part du bas du registre : elle a la place de grimper avant de repartir d'en bas
+            top = center if run_len.get(id(e), 1) >= CHAIN_MIN else hi
+            costs = note_costs(data, e["beat"], center, lo, top, None)
             note = min(costs, key=lambda m: (costs[m], m))
         e["params"]["note"] = note - LUM_BASE_MIDI
         e["params"]["vol"] = max(0.2, vol)
+        chain.append((e, note))
         prev_beat, prev = e["beat"], note
+    close_chain(chain, data)
     for e in events:
-        if e["type"] == "enemy":
+        if e["type"] == "enemy" and not enemy_runs:
             costs = note_costs(data, e["beat"], center, center - 6, center + 5, shift=-12)   # sonne une octave plus bas
             m = min(costs, key=lambda m: (costs[m], m))
             p = dict(e.get("params") or {})
@@ -907,6 +965,29 @@ def harmonize(events, song):
             p["note"] = m - LUM_BASE_MIDI
             p["vol"] = note_gain(loud, e["beat"])
             e["params"] = p
+    if enemy_runs:
+        # Fiche.enemy_runs (30/11, la Cité : des rafales d'ennemis qui martelaient la même note) : une suite d'ennemis
+        # (moins d'un temps entre deux) monte dans l'accord comme les pièces ; trop rapprochés (< DENSE_GAP), plus bas
+        prev_b, prev_m = None, None
+        for e in sorted((e for e in events if e["type"] == "enemy"), key=lambda e: e["beat"]):
+            run = prev_m is not None and e["beat"] - prev_b <= 1.0
+            if run:
+                chord = chord_at(data["chroma"], e["beat"])
+                m = next(k for k in range(prev_m + 1, prev_m + 13) if k % 12 in chord)
+                if m > center + 5:                                   # en haut du registre des ennemis : on repart d'en bas
+                    m = next(k for k in range(center - 6, center + 6) if k % 12 in chord)
+            else:
+                costs = note_costs(data, e["beat"], center, center - 6, center + 5, shift=-12)
+                m = min(costs, key=lambda m: (costs[m], m))
+            vol = note_gain(loud, e["beat"])
+            if run and (e["beat"] - prev_b) * SPB < DENSE_GAP:
+                vol = round(vol * getattr(FICHE, "dense_gain", 0.55), 2)
+            p = dict(e.get("params") or {})
+            p["hasNote"] = True
+            p["note"] = m - LUM_BASE_MIDI
+            p["vol"] = max(0.2, vol)
+            e["params"] = p
+            prev_b, prev_m = e["beat"], m
     return events
 
 

@@ -171,3 +171,64 @@ save(os.path.join(out, "sfx_lum_chip_low.wav"), chip_pulse(220, 0.3))
 save(os.path.join(out, "sfx_enemy_note_chip.wav"), chip_triangle(440))
 save(os.path.join(out, "sfx_enemy_note_chip_low.wav"), chip_triangle(110, 0.36))
 print("ok")
+
+# Pièces du niveau 4, la Forge (01/12 : « des coups de guitare pour les pièces ») : un accord de puissance saturé, court
+# (fondamentale, quinte, octave ; corde pincée de Karplus-Strong, puis saturation douce et sourdine de paume), en trois
+# hauteurs comme la clochette (880, 440, 220 Hz), transposé par le jeu sur la note de la pièce. Chargé par le jeu depuis
+# Resources/Sfx (ActionSfx, timbre « guitar » de la chart) : pas de changement de scène. Générateur de bruit à part.
+krng = random.Random(41)
+
+
+def pluck(f, dur, damp=0.996):
+    n = int(SR * dur)
+    period = max(2, int(round(SR / f)))
+    buf = [krng.random() * 2 - 1 for _ in range(period)]
+    out = []
+    for i in range(n):
+        j = i % period
+        v = buf[j]
+        out.append(v)
+        buf[j] = damp * 0.5 * (v + buf[(j + 1) % period])
+    return out
+
+
+def power_chord(f, dur=0.32):
+    parts = [pluck(f, dur), [0.8 * x for x in pluck(f * 1.4983, dur)], [0.55 * x for x in pluck(f * 2, dur, 0.994)]]
+    raw = mix(*parts)
+    n = len(raw)
+    return [math.tanh(2.6 * x) * math.exp(-7.5 * i / SR) * min(1.0, i / (SR * 0.002)) for i, x in enumerate(raw)]
+
+
+res = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "game", "Assets", "_Project", "Resources", "Sfx")
+os.makedirs(res, exist_ok=True)
+save(os.path.join(res, "sfx_lum_guitar.wav"), power_chord(880))
+save(os.path.join(res, "sfx_lum_guitar_mid.wav"), power_chord(440))
+save(os.path.join(res, "sfx_lum_guitar_low.wav"), power_chord(220))
+
+# Fin du niveau 9 (01/12, « le son doit être en conséquence ») : la lame qui tranche l'écran, puis l'impact. Chargés par
+# le jeu depuis Resources/Sfx (FX/ScreenSlash). Générateur de bruit à part : les autres sons ne changent pas.
+frng = random.Random(53)
+
+
+def fnoise(dur, decay, lp=0.5):
+    out, prev = [], 0.0
+    for i in range(int(dur * SR)):
+        prev = prev + lp * ((frng.random() * 2 - 1) - prev)
+        out.append(prev * math.exp(-i / SR * decay))
+    return out
+
+
+def ring(freqs, dur, decay):
+    """Partiels inharmoniques d'une lame frappée (« shing »)."""
+    n = int(SR * dur)
+    return [sum(a * math.sin(2 * math.pi * f * i / SR) for f, a in freqs) * math.exp(-decay * i / SR) * min(1.0, i / (SR * 0.003))
+            for i in range(n)]
+
+
+whoosh = fnoise(0.35, 6, 0.6)
+whoosh = [x * min(1.0, i / (SR * 0.18)) for i, x in enumerate(whoosh)]          # le souffle de la lame qui arrive
+blade = ring([(2350, 0.6), (3720, 0.4), (5130, 0.3), (6980, 0.15)], 1.1, 3.2)
+save(os.path.join(res, "sfx_finale_slash.wav"), mix(whoosh, [0.0] * int(SR * 0.16) + [0.7 * x for x in blade]))
+boom = mix(sweep(95, 32, 1.0, 4, lambda ph: math.sin(ph) + 0.4 * math.sin(2 * ph)),
+           [0.8 * x for x in fnoise(0.5, 7, 0.25)], [0.5 * x for x in fnoise(0.03, 120, 0.95)])
+save(os.path.join(res, "sfx_finale_boom.wav"), boom)

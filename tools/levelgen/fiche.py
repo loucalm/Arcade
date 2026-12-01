@@ -91,10 +91,12 @@ class Fiche:
     mechanics: frozenset = ALL               # mécaniques autorisées
     margin_ms: float = 120.0                 # marge de survie minimale de chaque action, des deux côtés (ADR-024)
     margin_ranges: Optional[list] = None     # passages vérifiés à cette marge [(de, à)] ; None = tout le niveau
-    sfx: str = ""                            # timbre des pièces et ennemis : "chip" (morceau 8-bit) ou "" = kalimba (ADR-051)
+    sfx: str = ""                            # timbre des pièces et ennemis : "chip" (8-bit), "guitar" (pièces en coups de
+                                             # guitare), "soft" (tic discret, ennemis sans note) ou "" = kalimba (ADR-051, 054)
     coin_octave: int = 0                     # registre des pièces : en octaves autour de la mélodie (-1 : un niveau grave, ADR-051)
     dense: bool = False                      # niveau rapide : dans une rafale (< 160 ms), la note reprend la précédente, plus bas
     dense_gain: float = 0.55                 # volume de cette reprise (× celui du morceau) ; plus bas si les rafales abondent
+    enemy_runs: bool = False                 # suites d'ennemis qui montent dans l'accord, plus bas en rafale (la Cité, 30/11)
     coin_shift: int = 0                      # et réglage fin en demi-tons (-5 à la Sylve : ses aigus sonnaient bizarres)
     checkpoint_every: int = 8                # un point de reprise par phrase de N temps (ADR-033)
     biomes: dict = field(default_factory=dict)   # section → asset de biome (changement de monde ; vide = un thème)

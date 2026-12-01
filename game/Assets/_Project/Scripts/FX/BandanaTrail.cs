@@ -16,8 +16,8 @@ namespace Kenta.FX
     ///   semi-transparents qui se chevauchaient (taches plus sombres, marches, pointillés). Deux pans : celui du dessous
     ///   plus sombre, derrière ; celui du dessus avec un liseré clair ; contour sombre de 1 px ; 3 px près du nœud, 1 px
     ///   au bout ; ils s'écartent et ondulent de plus en plus vers le bout, qui s'efface en trame (pas de transparence) ;
-    /// - sa longueur se compte en pixels de chemin (18 px dès ×1, 64 px à ×8, `TrailLength`), avec un point tous les
-    ///   1,5 px : un ruban plein à toute vitesse. Avec FX/SpeedFx, c'est
+    /// - sa longueur se compte en pixels de chemin (rien sous ×4, 12 px à ×4, 48 px à ×8, `TrailLength`), avec un point
+    ///   tous les 1,5 px : un ruban plein à toute vitesse. Avec FX/SpeedFx, c'est
     /// l'effet de vitesse de la course. En gravité inversée, le héros est retourné (tête en bas) : la traînée part de sa
     /// tête, sous ses pieds ; le sens de la gravité est gardé avec chaque position de l'historique, pour qu'elle se
     /// retourne avec le héros au portail au lieu de sauter d'un coup.
@@ -35,7 +35,7 @@ namespace Kenta.FX
         const int Capacity = 128;
         const int TexW = 160, TexH = 96;        // toile de la traînée (px) ; le nœud à 12 px du bord droit, à mi-hauteur
         const int HeadMargin = 12;
-        const int MaxPixels = 64;               // longueur au plus (×8)
+        const int MaxPixels = 48;               // longueur au plus (×8), comme la traînée d'origine
         const int MaxPoints = 48;               // MaxPixels / PointStep, et un peu de marge
 
         Vector2[] history;            // point d'attache (nœud) du héros, déjà retourné en gravité inversée
@@ -88,15 +88,15 @@ namespace Kenta.FX
         }
 
         /// <summary>
-        /// Longueur de la traînée, en pixels de chemin derrière le nœud : 18 px dès ×1 (la course se lit comme une course),
-        /// +3 px par cran, puis +9 px par cran à partir de ×`minMultiplier`, jusqu'à `maxPixels`. Comptée en chemin, pas en
-        /// temps : à 6 u/s, 10 points espacés dans le temps ne faisaient que 8 px, cachés par les cheveux.
+        /// Longueur de la traînée, en pixels de chemin derrière le nœud : rien sous ×`minMultiplier` (le bandeau dessiné
+        /// suffit), 12 px à ×4, puis +9 px par cran, jusqu'à `maxPixels` : la petite traînée d'origine, récompense du combo
+        /// (retour du 01/12 : le long ruban dès ×1 n'était pas ce qui était demandé).
         /// </summary>
         public static int TrailLength(int mult, int minMultiplier, int maxPixels)
         {
             int m = Mathf.Max(1, mult);
-            int length = m < minMultiplier ? 18 + 3 * (m - 1) : 28 + (m - minMultiplier) * 9;
-            return Mathf.Min(maxPixels, length);
+            if (m < minMultiplier) return 0;
+            return Mathf.Min(maxPixels, 12 + (m - minMultiplier) * 9);
         }
 
         /// <summary>Pas (px de chemin) entre deux points du ruban.</summary>
@@ -151,6 +151,12 @@ namespace Kenta.FX
             noKnot.Add(sprite);
             return anchor;
         }
+
+        float flashUntil = -1f;
+        const float FlashSeconds = 0.3f;
+
+        /// <summary>Le bandeau flashe en blanc, puis revient à sa couleur (montée du multiplicateur).</summary>
+        public void Flash() => flashUntil = Time.time + FlashSeconds;
 
         public void Clear()
         {
@@ -219,9 +225,11 @@ namespace Kenta.FX
             }
 
             Array.Clear(buf, 0, buf.Length);
-            Color32 body = new Color(color.r, color.g, color.b, 1f);
-            Color32 dark = new Color(color.r * 0.6f, color.g * 0.6f, color.b * 0.6f, 1f);
-            Color32 light = Color.Lerp(new Color(color.r, color.g, color.b, 1f), Color.white, 0.4f);
+            float flash = Mathf.Clamp01((flashUntil - Time.time) / FlashSeconds);   // 1 au flash, 0 ensuite
+            var c0 = Color.Lerp(new Color(color.r, color.g, color.b, 1f), Color.white, flash * 0.85f);
+            Color32 body = c0;
+            Color32 dark = new Color(c0.r * 0.6f, c0.g * 0.6f, c0.b * 0.6f, 1f);
+            Color32 light = Color.Lerp(c0, Color.white, 0.4f);
             minX = minY = int.MaxValue;
             maxX = maxY = int.MinValue;
             DrawPan(n, length, offDown, false, dark, dark);       // le pan du dessous, derrière

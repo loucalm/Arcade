@@ -51,18 +51,25 @@ def test_real_verticality_in_the_full_level():
 
 @pytest.mark.parametrize("name", NAMES)
 def test_lums_play_notes_in_the_scale_of_the_song(name):
-    for e in RESULTS[name][0]:
-        if e["type"] == "lum_at":
-            n = e["params"]["note"]
-            engine.use(FICHES[name])
-            center = engine.register_center(engine.load_analysis())   # registre de la mélodie du morceau (ADR-051)
-            midi = engine.LUM_BASE_MIDI + n
-            assert center - 6 <= midi <= center + 9, (e["beat"], n, center)
-            data = engine._chroma_file()
-            if data is not None:                                       # une des notes les plus douces à ce temps
-                assert midi in engine.note_costs(data, e["beat"], center, center - 6, center + 9), (e["beat"], n)
-            else:
-                assert midi % 12 in FICHES[name].scale
+    """Première pièce d'une suite : une des notes les plus douces du registre à son temps (ADR-051) ; les suivantes
+    montent dans l'accord qui sonne (ADR-054), ou reprennent la précédente dans une rafale d'un niveau rapide."""
+    engine.use(FICHES[name])
+    center = engine.register_center(engine.load_analysis())       # registre de la mélodie du morceau (ADR-051)
+    data = engine._chroma_file()
+    prev = None
+    for e in sorted((e for e in RESULTS[name][0] if e["type"] == "lum_at"), key=lambda e: e["beat"]):
+        n = e["params"]["note"]
+        midi = engine.LUM_BASE_MIDI + n
+        assert center - 6 <= midi <= center + 14, (e["beat"], n, center)
+        if data is None:
+            assert midi % 12 in FICHES[name].scale
+        elif e["params"].get("link", 1) <= 1:
+            # une suite d'au moins 3 part du bas du registre, pour avoir la place de monter (engine.harmonize)
+            top = center if e["params"].get("chainLen", 1) >= engine.CHAIN_MIN else center + 9
+            assert midi in engine.note_costs(data, e["beat"], center, center - 6, top), (e["beat"], n)
+        else:
+            assert midi == prev or midi % 12 in engine.chord_at(data["chroma"], e["beat"]), (e["beat"], n)
+        prev = midi
 
 
 @pytest.mark.parametrize("name", NAMES)

@@ -364,6 +364,7 @@ FICHE = Fiche(
     sfx="chip",                              # comme le Grand Orage (retour du 30/11 : la kalimba en rafales faisait de la bouillie)
     dense=True,                              # rafales : la note reprend doucement la précédente
     dense_gain=0.35,
+    enemy_runs=True,                         # rafales d'ennemis : la même note martelée (63 %), retour du 30/11
     scale=(0, 2, 4, 7, 9),                      # do majeur pentatonique (contraste joyeux avec le chaos !)
     mechanics=ALL - {"laser"},
     margin_ms=65.0,

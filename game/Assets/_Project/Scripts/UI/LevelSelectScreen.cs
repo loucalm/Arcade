@@ -45,6 +45,12 @@ namespace Kenta.UI
         int cursor, shownIndex = -1, shownVersion = -1, shownSeconds = -1;
         float scroll, timer, elapsed, stableTime, lockShake;
         bool previewed;
+        // animations (30/11) : la carte choisie « saute » vers la gauche, le panneau glisse depuis la droite, la validation
+        // fait clignoter la carte avant de lancer le niveau
+        float popT = 99f, panelT = 99f, confirmT = -1f;
+        Vector2 nameBase, songBase, infoBase;
+        bool basesKnown;
+        const float PopTime = 0.16f, PanelTime = 0.16f, ConfirmTime = 0.4f;
 
         public bool Done { get; private set; }
         public bool Back { get; private set; }
@@ -76,6 +82,15 @@ namespace Kenta.UI
             EnsureCards();
             timer = seconds;
             elapsed = stableTime = lockShake = 0f;
+            popT = panelT = 99f;
+            confirmT = -1f;
+            if (!basesKnown && nameText != null && songText != null && infoText != null)
+            {
+                nameBase = ((RectTransform)nameText.transform).anchoredPosition;
+                songBase = ((RectTransform)songText.transform).anchoredPosition;
+                infoBase = ((RectTransform)infoText.transform).anchoredPosition;
+                basesKnown = true;
+            }
             Done = Back = TimedOut = false;
             previewed = false;
             shownIndex = shownVersion = shownSeconds = -1;
@@ -103,6 +118,17 @@ namespace Kenta.UI
         {
             if (Done || Back || TimedOut || Count == 0) return;
             float dt = Time.unscaledDeltaTime;
+            popT += dt;
+            panelT += dt;
+            if (confirmT >= 0f)
+            {
+                // validation : la carte clignote, puis on part
+                confirmT += dt;
+                Layout();
+                SlidePanel();
+                if (confirmT >= ConfirmTime) Done = true;
+                return;
+            }
             elapsed += dt;
             timer -= dt;
             if (ArcadeInput.AnyActivity()) timer = seconds;    // on touche : le délai repart
@@ -116,6 +142,7 @@ namespace Kenta.UI
             if (Mathf.Abs(scroll - cursor) < 0.01f) scroll = cursor;
             if (lockShake > 0f) lockShake = Mathf.Max(0f, lockShake - dt);
             Layout();
+            SlidePanel();
 
             if (shownIndex != SelectedIndex || shownVersion != LevelScores.Version) RefreshPanel();
 
@@ -131,6 +158,8 @@ namespace Kenta.UI
         void Move(int d)
         {
             cursor += d;
+            popT = 0f;
+            ActionSfx.Instance?.UiMove(d);
             stableTime = 0f;
             previewed = false;
             OnLevelChanged?.Invoke(Selected);
@@ -151,13 +180,27 @@ namespace Kenta.UI
                 var r = LevelListLayout.CardRect(LevelListLayout.Offset(i, scroll, n));
                 if (i == sel && lockShake > 0f)
                     r.x += Mathf.RoundToInt(Mathf.Sin(lockShake * 58f) * 3f);
+                if (i == sel) r.x -= HudLayout.Bounce(popT, PopTime, 4) + (confirmT >= 0f ? HudLayout.Bounce(confirmT, ConfirmTime, 6) : 0);
                 card.Place(r);
                 card.Show(catalog.levels[i], i == sel);
+                if (i == sel && confirmT >= 0f && Mathf.Repeat(confirmT * 12f, 1f) < 0.5f) card.FlashFrame();
             }
+        }
+
+        /// <summary>Le panneau du niveau glisse depuis la droite (10 px) quand la sélection change.</summary>
+        void SlidePanel()
+        {
+            if (!basesKnown) return;
+            float u = Mathf.Clamp01(panelT / PanelTime);
+            int dx = Mathf.RoundToInt(10f * (1f - u) * (1f - u));
+            ((RectTransform)nameText.transform).anchoredPosition = nameBase + new Vector2(dx, 0f);
+            ((RectTransform)songText.transform).anchoredPosition = songBase + new Vector2(dx + 2, 0f) * (dx > 0 ? 1f : 0f);
+            ((RectTransform)infoText.transform).anchoredPosition = infoBase + new Vector2(dx + 4, 0f) * (dx > 0 ? 1f : 0f);
         }
 
         void RefreshPanel()
         {
+            panelT = shownIndex >= 0 ? 0f : 99f;                 // pas de glissement à l'ouverture de l'écran
             var level = Selected;
             shownIndex = SelectedIndex;
             shownVersion = LevelScores.Version;
@@ -227,7 +270,8 @@ namespace Kenta.UI
             }
             GameSession.LevelIndex = SelectedIndex;
             GameSession.Level = Selected;
-            Done = true;
+            ActionSfx.Instance?.UiConfirm();
+            confirmT = 0f;                                       // Done après le clignotement (ConfirmTime)
         }
     }
 }

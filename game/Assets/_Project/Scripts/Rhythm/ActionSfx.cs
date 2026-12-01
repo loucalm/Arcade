@@ -67,6 +67,7 @@ namespace Kenta.Rhythm
         /// </summary>
         public void EnemyNote(int semitones, double beat, float gain = 0f)
         {
+            if (Soft) return;                                            // timbre « soft » (Givre) : pas de note
             bool chip = Chip && enemyNoteChip != null;
             // une octave sous la pièce : la 440 Hz = -12, la 110 Hz = -36 dans le repère de la pièce (la 880 Hz)
             var clip = chip ? Pick(semitones - 12, enemyNoteChip, -12, enemyNoteChipLow, -36, null, 0, out float pitch)
@@ -93,6 +94,33 @@ namespace Kenta.Rhythm
         /// </summary>
         /// <summary>Timbre du niveau : chiptune pour un morceau 8-bit (RunManager, d'après la chart), sinon kalimba.</summary>
         public bool Chip { get; set; }
+        /// <summary>Timbre « guitar » (la Forge, 01/12) : les pièces jouent un coup de guitare saturé (Resources/Sfx).</summary>
+        public bool Guitar { get; set; }
+        /// <summary>Timbre « soft » (le Givre, 01/12) : pièces en tic discret sur la croche, ennemis sans note.</summary>
+        public bool Soft { get; set; }
+
+        /// <summary>Règle le timbre d'après le champ `sfx` de la chart : "chip", "guitar", "soft" ou vide (kalimba).</summary>
+        public void SetTimbre(string sfx)
+        {
+            Chip = sfx == "chip";
+            Guitar = sfx == "guitar";
+            Soft = sfx == "soft";
+        }
+
+        AudioClip guitar, guitarMid, guitarLow;
+        bool guitarLoaded;
+
+        bool LoadGuitar()
+        {
+            if (!guitarLoaded)
+            {
+                guitarLoaded = true;
+                guitar = Resources.Load<AudioClip>("Sfx/sfx_lum_guitar");
+                guitarMid = Resources.Load<AudioClip>("Sfx/sfx_lum_guitar_mid");
+                guitarLow = Resources.Load<AudioClip>("Sfx/sfx_lum_guitar_low");
+            }
+            return guitar != null || guitarMid != null || guitarLow != null;
+        }
 
         /// <summary>
         /// Pièce : note de l'accord qui sonne (`semitones` par rapport au la 880 Hz), sur son temps, au volume du morceau à
@@ -100,10 +128,45 @@ namespace Kenta.Rhythm
         /// </summary>
         public void LumNote(int semitones, double beat, float gain = 0f)
         {
+            if (Soft)
+            {
+                // timbre « soft » (01/12, le Givre : « les sons me desservent, pas sur le rythme ») : un tic sans note,
+                // discret, sur la croche la plus proche
+                PlayAtBeat(hit, 1.7f, 0.16f, System.Math.Round(beat * 2.0) / 2.0);
+                return;
+            }
+            if (Guitar && LoadGuitar())
+            {
+                var g = Pick(semitones, guitar, 0, guitarMid, -12, guitarLow, -24, out float gp);
+                PlayAtBeat(g, gp, 0.85f * lumGain * (gain > 0f ? gain : 1f), beat);
+                return;
+            }
             bool chip = Chip && lumChip != null;
             var clip = chip ? Pick(semitones, lumChip, 0, lumChipMid, -12, lumChipLow, -24, out float pitch)
                             : Pick(semitones, lum, 0, lumMid, -12, lumLow, -24, out pitch);
             PlayAtBeat(clip, pitch, lumGain * (gain > 0f ? gain : 1f), beat);
+        }
+
+        /// <summary>
+        /// Montée du multiplicateur (30/11) : arpège de trois notes (fondamentale, quinte, octave) sur la note de la dernière
+        /// pièce `root` (donc dans le ton), à la croche à partir de la croche qui suit `beat`, un peu plus haut à chaque cran.
+        /// </summary>
+        public void MultiplierUp(int root, int multiplier, double beat)
+        {
+            int r = root + (multiplier >= 6 ? 12 : 0);                  // les derniers crans, une octave plus haut
+            double start = System.Math.Ceiling(beat * 2.0 + 0.01) / 2.0;
+            LumNote(r, start, 0.8f);
+            LumNote(r + 7, start + 0.5, 0.8f);
+            LumNote(r + 12, start + 1.0, 0.9f);
+        }
+
+        /// <summary>Accord final d'une suite de pièces prise sans raté (30/11) : deux notes de l'accord sous la dernière pièce,
+        /// sur son temps, un peu moins fort qu'elle.</summary>
+        public void LumChord(int a, int b, double beat, float gain = 0f)
+        {
+            float g = gain > 0f ? gain : 1f;
+            LumNote(a, beat, g * 0.75f);
+            LumNote(b, beat, g * 0.6f);
         }
 
         /// <summary>
@@ -150,6 +213,47 @@ namespace Kenta.Rhythm
             source.pitch = pitch;
             source.volume = gain * volume;
             source.PlayDelayed((float)delay);
+        }
+
+        readonly System.Collections.Generic.Dictionary<string, AudioClip> resourceClips = new();
+
+        /// <summary>Son rangé dans Resources/Sfx (fin du niveau 9…), joué tout de suite, chargé une fois.</summary>
+        public void PlayResource(string name, float gain = 1f)
+        {
+            if (!resourceClips.TryGetValue(name, out var clip))
+            {
+                clip = Resources.Load<AudioClip>("Sfx/" + name);
+                resourceClips[name] = clip;
+            }
+            if (clip != null) Play(clip, 1f, gain, quantized: false);
+        }
+
+        /// <summary>Menus (30/11) : petit « tic » chiptune au déplacement, un peu plus aigu vers le haut de la liste.</summary>
+        public void UiMove(int direction) => Play(UiClip, direction < 0 ? 1.12f : 0.94f, 0.3f, quantized: false);
+
+        /// <summary>Menus : validation, un arpège majeur rapide qui monte (do, mi, sol, do).</summary>
+        public void UiConfirm()
+        {
+            var clip = UiClip;
+            PlayAfter(clip, 1f, 0.45f, 0f);
+            PlayAfter(clip, 1.26f, 0.45f, 0.06f);
+            PlayAfter(clip, 1.5f, 0.5f, 0.12f);
+            PlayAfter(clip, 2f, 0.55f, 0.18f);
+        }
+
+        AudioClip UiClip => lumChipMid != null ? lumChipMid : lumChip != null ? lumChip : lumMid != null ? lumMid : lum;
+
+        void PlayAfter(AudioClip clip, float pitch, float gain, float delay)
+        {
+            if (clip == null || pool == null) return;
+            var source = pool[next];
+            next = (next + 1) % pool.Length;
+            source.Stop();
+            source.clip = clip;
+            source.pitch = pitch;
+            source.volume = gain * volume;
+            if (delay > 0.004f) source.PlayDelayed(delay);
+            else source.Play();
         }
 
         public void Play(AudioClip clip, float pitch = 1f, float gain = 1f, bool quantized = true)
